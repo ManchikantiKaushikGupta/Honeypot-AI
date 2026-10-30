@@ -1,0 +1,70 @@
+import uuid
+from typing import Dict, Optional, List
+from datetime import datetime, timezone
+from backend.honeypot.shell import ShellState, SimulatedShell
+from backend.config import settings
+from backend.database.repository import SQLiteRepository
+
+
+class SessionManager:
+    """Manages active terminal sessions and their isolated virtual states with SQLite backing."""
+    def __init__(self):
+        self._sessions: Dict[str, ShellState] = {}
+        self._session_created_at: Dict[str, str] = {}
+        self.shell = SimulatedShell()
+
+    async def get_or_create_session(self, session_id: Optional[str] = None) -> ShellState:
+        if not session_id or session_id not in self._sessions:
+            sid = session_id or str(uuid.uuid4())[:8]
+            state = ShellState(
+                session_id=sid,
+                user=settings.simulated_user,
+                hostname=settings.simulated_hostname,
+                home_dir=settings.simulated_home_dir
+            )
+            self._sessions[sid] = state
+            self._session_created_at[sid] = datetime.now(timezone.utc).isoformat()
+            
+            # Persist to SQLite
+            await SQLiteRepository.get_or_create_session(
+                session_id=sid,
+                user=state.user,
+                hostname=state.hostname,
+                cwd=state.cwd
+            )
+            return state
+
+        return self._sessions[session_id]
+
+    def get_session(self, session_id: str) -> Optional[ShellState]:
+        return self._sessions.get(session_id)
+
+    async def list_sessions(self) -> List[Dict]:
+        """Returns sessions persisted in SQLite."""
+        return await SQLiteRepository.list_sessions()
+
+    async def reset_session(self, session_id: str) -> ShellState:
+        sid = session_id
+        state = ShellState(
+            session_id=sid,
+            user=settings.simulated_user,
+            hostname=settings.simulated_hostname,
+            home_dir=settings.simulated_home_dir
+        )
+        self._sessions[sid] = state
+        self._session_created_at[sid] = datetime.now(timezone.utc).isoformat()
+        
+        # Update SQLite record
+        await SQLiteRepository.get_or_create_session(
+            session_id=sid,
+            user=state.user,
+            hostname=state.hostname,
+            cwd=state.cwd
+        )
+        return state
+
+    def count(self) -> int:
+        return len(self._sessions)
+
+
+session_manager = SessionManager()
