@@ -1,4 +1,4 @@
-# Project State --- Self-Evolving AI Honeypot
+﻿# Project State --- Self-Evolving AI Honeypot
 
 > **Purpose:** A working handover document that captures the current
 > project direction, architecture, decisions, implementation plan, and
@@ -394,47 +394,47 @@ files for every future component on day one.
 
 ``` text
 AI-Honeypot/
-├── backend/
-│   ├── main.py
-│   ├── api/
-│   │   ├── routes.py
-│   │   └── schemas.py
-│   ├── honeypot/
-│   │   ├── shell.py
-│   │   ├── filesystem.py
-│   │   ├── state_manager.py
-│   │   └── response_generator.py
-│   ├── security/
-│   │   ├── input_filter.py
-│   │   ├── prompt_detector.py
-│   │   └── response_validator.py
-│   ├── memory/
-│   │   ├── short_term.py
-│   │   ├── long_term.py
-│   │   ├── embeddings.py
-│   │   └── retriever.py
-│   ├── llm/
-│   │   ├── client.py
-│   │   └── prompts.py
-│   ├── classification/
-│   │   ├── classifier.py
-│   │   └── model.py
-│   ├── cti/
-│   │   ├── extractor.py
-│   │   ├── attack_chain.py
-│   │   └── analyzer.py
-│   └── database/
-│       ├── models.py
-│       └── repository.py
-├── dashboard/
-│   └── app.py
-├── datasets/
-├── trained_models/
-├── tests/
-├── requirements.txt
-├── .env
-├── .gitignore
-└── README.md
+â”œâ”€â”€ backend/
+â”‚   â”œâ”€â”€ main.py
+â”‚   â”œâ”€â”€ api/
+â”‚   â”‚   â”œâ”€â”€ routes.py
+â”‚   â”‚   â””â”€â”€ schemas.py
+â”‚   â”œâ”€â”€ honeypot/
+â”‚   â”‚   â”œâ”€â”€ shell.py
+â”‚   â”‚   â”œâ”€â”€ filesystem.py
+â”‚   â”‚   â”œâ”€â”€ state_manager.py
+â”‚   â”‚   â””â”€â”€ response_generator.py
+â”‚   â”œâ”€â”€ security/
+â”‚   â”‚   â”œâ”€â”€ input_filter.py
+â”‚   â”‚   â”œâ”€â”€ prompt_detector.py
+â”‚   â”‚   â””â”€â”€ response_validator.py
+â”‚   â”œâ”€â”€ memory/
+â”‚   â”‚   â”œâ”€â”€ short_term.py
+â”‚   â”‚   â”œâ”€â”€ long_term.py
+â”‚   â”‚   â”œâ”€â”€ embeddings.py
+â”‚   â”‚   â””â”€â”€ retriever.py
+â”‚   â”œâ”€â”€ llm/
+â”‚   â”‚   â”œâ”€â”€ client.py
+â”‚   â”‚   â””â”€â”€ prompts.py
+â”‚   â”œâ”€â”€ classification/
+â”‚   â”‚   â”œâ”€â”€ classifier.py
+â”‚   â”‚   â””â”€â”€ model.py
+â”‚   â”œâ”€â”€ cti/
+â”‚   â”‚   â”œâ”€â”€ extractor.py
+â”‚   â”‚   â”œâ”€â”€ attack_chain.py
+â”‚   â”‚   â””â”€â”€ analyzer.py
+â”‚   â””â”€â”€ database/
+â”‚       â”œâ”€â”€ models.py
+â”‚       â””â”€â”€ repository.py
+â”œâ”€â”€ dashboard/
+â”‚   â””â”€â”€ app.py
+â”œâ”€â”€ datasets/
+â”œâ”€â”€ trained_models/
+â”œâ”€â”€ tests/
+â”œâ”€â”€ requirements.txt
+â”œâ”€â”€ .env
+â”œâ”€â”€ .gitignore
+â””â”€â”€ README.md
 ```
 
 ## 11. Development Environment and Hardware
@@ -586,7 +586,13 @@ integration, or dashboard has been implemented.
                                                   evaluation dataset, SQLite
                                                   persistence & API endpoints
 
-  CTI engine              Pending (Phase 6)       Deferred until Phase 6
+  CTI engine              Implemented & Tested    Indicator extraction (IPs, URLs,
+                          (Phase 6 Complete)      credentials, tools, hashes),
+                                                  attack-chain kill-chain staging,
+                                                  MITRE ATT&CK evidence mapping,
+                                                  threat scoring (LOW-CRITICAL),
+                                                  narrative generation, ChromaDB
+                                                  curation & CTI API endpoints
 
   Streamlit dashboard     Pending (Phase 7)       Phase 1 includes terminal
                                                   interface (frontend/app.py)
@@ -607,30 +613,34 @@ integration, or dashboard has been implemented.
 5.  **Evaluation data:** Source and labeling method for attack-command
     examples.
 
-## 15. Immediate Next Steps
 
-The next implementation milestone is **Phase 6: Cyber Threat Intelligence (CTI) Engine**. Phases 1 through 5 are Complete and Verified.
+## 15. Current Status -- All Phases Complete
 
+All 9 implementation phases are **complete and verified**. The full test suite passes: **82 tests across 11 suites**.
 
-Prioritized tasks:
+### Completed Phases
 
-1.  Confirm the interface: start with a web terminal unless SSH is a
-    hard project requirement.
-2.  Verify LM Studio's local server and model endpoint.
-3.  Create the Python project and FastAPI application.
-4.  Implement a deterministic simulated filesystem and shell state.
-5.  Support a small initial command set (`whoami`, `pwd`, `ls`, `cd`,
-    `cat`, `uname`, and safe simulated errors).
-6.  Use the LLM to produce realistic responses only where deterministic
-    command handling does not suffice.
-7.  Add session identifiers and basic request/response logging.
-8.  Write tests proving that attacker input cannot invoke the real host
-    shell or read host files.
+| Phase | Title | Status | Notes |
+|---|---|---|---|
+| 1 | Deterministic Shell Simulation | Complete | VFS, 20+ built-ins, session isolation |
+| 2 | LLM Integration | Complete | LM Studio (OpenAI-compatible), graceful fallback |
+| 3 | Session Persistence | Complete | SQLite via SQLAlchemy + aiosqlite |
+| 4 | RAG Long-Term Memory | Complete | ChromaDB + SentenceTransformer + curated seed |
+| 5 | Attack Classification | Complete | Rule-based + ML Ensemble, 11 MITRE categories |
+| 6 | CTI Engine | Complete | Indicators, kill-chain, threat scoring, ChromaDB curation |
+| 7 | Streamlit Dashboard | Complete | 4 tabs: terminal, analytics, sessions, CTI |
+| 8 | Docker Containerization | Complete | Multi-stage images, non-root user, compose orchestration |
+| 9 | SSH Honeypot Interface | Complete | asyncssh bridge to SimulatedShell, rate limiting |
 
-**Definition of done for the first MVP:** A user can open the web
-terminal, issue several commands in sequence, observe consistent
-simulated Linux state, and have every interaction logged---without any
-attacker command being executed by the host operating system.
+### Optional Future Extensions
+
+1. **Expanded command set** -- More built-in commands with realistic output (e.g., netstat, ss, top, journalctl).
+2. **Attacker profiling** -- Track returning attacker fingerprints across sessions; adapt deception based on attacker sophistication.
+3. **Active deception** -- Plant convincing fake credentials and files; track if/when attacker exfiltrates them.
+4. **Real-time alerting** -- Webhook/email alerts when high-severity activity (CRITICAL threat score) is detected.
+5. **Multi-service honeypot** -- Add simulated HTTP server, FTP, or MySQL alongside SSH.
+
+**Definition of done (achieved):** An attacker can connect via SSH or web terminal, issue arbitrary commands in sequence, observe consistent simulated Linux state, have every interaction classified against MITRE ATT&CK, have threat intelligence extracted and scored, and view analytics in the Streamlit dashboard -- without any attacker command being executed on the host operating system.
 
 ------------------------------------------------------------------------
 

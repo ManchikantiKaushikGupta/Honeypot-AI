@@ -200,7 +200,7 @@ _RAW_RULES: List[Dict[str, Any]] = [
     {"category": "lateral_movement", "weight": 0.70,
      "evidence": "ARP/ping sweep for network host discovery",
      "regex": r"(?i)(ping\s+-c.{0,30}\d{1,3}\.\d{1,3}|"
-               r"nmap\s+|arp\s+-[an]|arp-scan)"},
+               r"arp\s+-[an]|arp-scan)"},
 
     # ── Exfiltration ──────────────────────────────────────────────────────
     {"category": "exfiltration", "weight": 0.85,
@@ -220,7 +220,7 @@ _RAW_RULES: List[Dict[str, Any]] = [
 
     {"category": "enumeration", "weight": 0.65,
      "evidence": "Network service / port discovery",
-     "keywords": ["netstat -", "ss -", "lsof -i", "nmap "]},
+     "keywords": ["netstat -", "ss -", "lsof -i"]},
 
     {"category": "enumeration", "weight": 0.65,
      "evidence": "File system and process enumeration",
@@ -233,7 +233,7 @@ _RAW_RULES: List[Dict[str, Any]] = [
                   "hostnamectl", "lsb_release"]},
 
     # ── Reconnaissance ────────────────────────────────────────────────────
-    {"category": "reconnaissance", "weight": 0.70,
+    {"category": "reconnaissance", "weight": 0.85,
      "evidence": "Active network scan using nmap",
      "regex": r"(?i)\bnmap\s+"},
 

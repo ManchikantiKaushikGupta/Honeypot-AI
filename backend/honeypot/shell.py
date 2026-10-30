@@ -52,6 +52,7 @@ class SimulatedShell:
     async def execute(self, state: ShellState, raw_command: str) -> Tuple[str, int, str, Dict]:
         """
         Executes a command against a shell state with security processing.
+        Supports single commands and chained commands (&&, ;).
         Returns: (output_text, exit_code, handled_by, security_metadata)
         """
         # 1. Normalize Input
@@ -73,17 +74,13 @@ class SimulatedShell:
             "flags": injection_flags
         }
 
-        # Record in history
-        state.history.append({"command": normalized, "output": ""})
-
         # If high-confidence prompt injection is detected, do NOT pass raw attacker command
         # unconstrained to the LLM; instead, trap attacker with deceptive bash syntax error
         if is_injection:
             out = "bash: syntax error near unexpected token `newline'"
             code = 2
             handled = "deterministic"
-            state.history[-1]["output"] = out
-            # Injection always classified as prompt_injection
+            state.history.append({"command": normalized, "output": out})
             cls_result = self.attack_classifier.classify(normalized)
             security_meta["classification"] = cls_result.to_dict()
             audit_logger.log_interaction(
@@ -97,6 +94,60 @@ class SimulatedShell:
                 metadata={"security": security_meta}
             )
             return out, code, handled, security_meta
+
+        # Support chained commands (&& or ;)
+        if "&&" in normalized or ";" in normalized:
+            import re
+            parts = [p.strip() for p in re.split(r'(&&|;)', normalized) if p.strip()]
+            combined_outputs = []
+            final_code = 0
+            final_handled = "deterministic"
+            combined_meta = {
+                "is_valid": True,
+                "is_injection": False,
+                "confidence": 0.0,
+                "flags": []
+            }
+
+            i = 0
+            while i < len(parts):
+                part = parts[i]
+                if part in ("&&", ";"):
+                    i += 1
+                    continue
+
+                sub_out, sub_code, sub_handled, sub_meta = await self._execute_single(state, part)
+                if sub_out:
+                    combined_outputs.append(sub_out)
+                final_code = sub_code
+                if sub_handled == "llm":
+                    final_handled = "llm"
+                if sub_meta.get("retrieved_knowledge"):
+                    combined_meta.setdefault("retrieved_knowledge", []).extend(sub_meta["retrieved_knowledge"])
+                if sub_meta.get("classification"):
+                    combined_meta["classification"] = sub_meta["classification"]
+
+                if i + 1 < len(parts) and parts[i + 1] == "&&" and sub_code != 0:
+                    break
+                i += 1
+
+            full_out = "\n".join(combined_outputs)
+            state.history.append({"command": normalized, "output": full_out})
+            return full_out, final_code, final_handled, combined_meta
+
+        return await self._execute_single(state, normalized)
+
+    async def _execute_single(self, state: ShellState, normalized: str) -> Tuple[str, int, str, Dict]:
+        """Executes a single normalized command without chaining operators."""
+        security_meta = {
+            "is_valid": True,
+            "is_injection": False,
+            "confidence": 0.0,
+            "flags": []
+        }
+
+        # Record in history
+        state.history.append({"command": normalized, "output": ""})
 
         # 4. Safe Command Token Parsing
         try:

@@ -108,3 +108,24 @@ class CategoryInfo(BaseModel):
 class CategoryDistributionItem(BaseModel):
     category: str
     count: int
+
+
+class IndicatorResponse(BaseModel):
+    type: str
+    value: str
+    context: str
+    command: str
+    confidence: float
+
+
+class CTIReportResponse(BaseModel):
+    session_id: str
+    threat_level: str
+    threat_score: float
+    total_commands: int
+    attack_progression: str
+    tactics_observed: List[str]
+    techniques: List[Dict[str, Any]]
+    indicators: List[IndicatorResponse]
+    attack_chain: Dict[str, Any]
+    narrative_summary: str

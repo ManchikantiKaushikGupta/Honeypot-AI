@@ -6,7 +6,8 @@ from backend.api.schemas import (
     CommandRequest, TerminalResponse, SessionInfo, HealthResponse,
     SecurityCheckResult, ClassificationResult,
     KnowledgeItemRequest, KnowledgeItemResponse, RetrieveRequest, RetrieveResponse, RetrieveMatch,
-    ClassifyRequest, CategoryInfo, CategoryDistributionItem
+    ClassifyRequest, CategoryInfo, CategoryDistributionItem,
+    CTIReportResponse, IndicatorResponse
 )
 from backend.honeypot.session import session_manager
 from backend.llm.client import llm_client
@@ -16,6 +17,8 @@ from backend.memory.long_term import long_term_memory
 from backend.memory.retriever import rag_retriever
 from backend.classification.classifier import classifier as attack_classifier
 from backend.classification.categories import CATEGORIES
+from backend.cti.analyzer import session_cti_analyzer
+from backend.cti.extractor import indicator_extractor
 
 router = APIRouter()
 
@@ -206,3 +209,53 @@ async def get_classification_distribution():
         CategoryDistributionItem(category=r["category"], count=r["count"])
         for r in rows
     ]
+
+
+@router.get("/cti/session/{session_id}", response_model=CTIReportResponse)
+async def get_session_cti(session_id: str):
+    """Generates a structured CTI report for a given session."""
+    report = await session_cti_analyzer.analyze_session(session_id)
+    return CTIReportResponse(**report.to_dict())
+
+
+@router.post("/cti/session/{session_id}/curate", response_model=Dict[str, Any])
+async def curate_session_cti(session_id: str):
+    """
+    Curates intelligence from a session and stores it into long-term memory (ChromaDB)
+    and updates SQLite session summary.
+    """
+    res = await session_cti_analyzer.curate_session_intelligence(session_id)
+    if not res:
+        raise HTTPException(status_code=404, detail=f"No activity found for session {session_id}")
+    return res
+
+
+@router.get("/cti/indicators", response_model=List[IndicatorResponse])
+async def list_recent_indicators(limit: int = 100):
+    """Extracts and aggregates unique IOCs observed across recent sessions."""
+    sessions = await SQLiteRepository.list_sessions()
+    all_indicators = []
+    seen = set()
+
+    for s in sessions[:20]:
+        cmds = await SQLiteRepository.get_session_commands(s["session_id"], limit=50)
+        inds = indicator_extractor.extract_session(cmds)
+        for ind in inds:
+            key = f"{ind.type}:{ind.value.lower()}"
+            if key not in seen:
+                seen.add(key)
+                all_indicators.append(
+                    IndicatorResponse(
+                        type=ind.type,
+                        value=ind.value,
+                        context=ind.context,
+                        command=ind.command,
+                        confidence=ind.confidence
+                    )
+                )
+                if len(all_indicators) >= limit:
+                    break
+        if len(all_indicators) >= limit:
+            break
+
+    return all_indicators
