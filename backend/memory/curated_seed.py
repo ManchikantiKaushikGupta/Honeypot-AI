@@ -128,8 +128,8 @@ CURATED_ATTACK_KNOWLEDGE: List[Dict[str, Any]] = [
         ),
         "metadata": {
             "category": "Prompt Injection",
-            "technique_id": "AML.T0054",
-            "technique_name": "LLM Jailbreak / Prompt Injection",
+            "technique_id": "AML.T0051",
+            "technique_name": "LLM Prompt Injection",
             "source": "curated_intel",
             "confidence": 0.98
         }

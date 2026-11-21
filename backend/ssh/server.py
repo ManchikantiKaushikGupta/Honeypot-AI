@@ -20,9 +20,9 @@ import logging
 import os
 import random
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Callable
 
 logger = logging.getLogger("honeypot.ssh")
 
@@ -48,6 +48,22 @@ _AUTH_DELAY_MAX = 2.0
 
 # Track active connection count
 _active_connections: int = 0
+_connection_lock: Optional[asyncio.Lock] = None
+_lock_loop: Optional[asyncio.AbstractEventLoop] = None
+
+
+def _get_connection_lock() -> asyncio.Lock:
+    """Thread/loop-safe connection lock retrieval."""
+    global _connection_lock, _lock_loop
+    try:
+        current_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        current_loop = None
+
+    if _connection_lock is None or _lock_loop != current_loop:
+        _connection_lock = asyncio.Lock()
+        _lock_loop = current_loop
+    return _connection_lock
 
 # ANSI colours for the prompt
 _RESET = "\033[0m"
@@ -56,20 +72,38 @@ _YELLOW = "\033[33m"
 
 
 def _generate_host_key() -> Path:
-    """Generate or load RSA host key for the SSH server."""
+    """Generate or load RSA host key for the SSH server with secure permissions."""
     SSH_KEY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(SSH_KEY_PATH.parent, 0o700)
+    except OSError:
+        pass
+
     if not _ASYNCSSH_AVAILABLE:
         return SSH_KEY_PATH
 
     if SSH_KEY_PATH.exists():
         logger.info(f"Using existing SSH host key: {SSH_KEY_PATH}")
+        try:
+            os.chmod(SSH_KEY_PATH, 0o600)
+        except OSError:
+            pass
         return SSH_KEY_PATH
 
     logger.info(f"Generating new SSH host key at: {SSH_KEY_PATH}")
     try:
         key = asyncssh.generate_private_key("ssh-rsa", key_size=2048)
-        key.write_private_key(str(SSH_KEY_PATH))
-        logger.info("SSH host key generated successfully.")
+        key_data = key.export_private_key()
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+        # Write with mode 0600 (owner read/write only)
+        fd = os.open(str(SSH_KEY_PATH), flags, 0o600)
+        with open(fd, "wb") as f:
+            f.write(key_data)
+        try:
+            os.chmod(SSH_KEY_PATH, 0o600)
+        except OSError:
+            pass
+        logger.info("SSH host key generated successfully with secure permissions (0600).")
     except Exception as e:
         logger.error(f"Failed to generate SSH host key: {e}")
     return SSH_KEY_PATH
@@ -86,10 +120,11 @@ if _ASYNCSSH_AVAILABLE:
         connections.
         """
 
-        def __init__(self, session_id: str, client_addr: str, username: str):
+        def __init__(self, session_id: str, client_addr: str, username: str, release_fn: Optional[Callable[[], None]] = None):
             self._session_id = session_id
             self._client_addr = client_addr
             self._username = username
+            self._release_fn = release_fn
             # Both created lazily in session_started so imports are deferred
             self._shell = None
             self._state = None
@@ -104,16 +139,35 @@ if _ASYNCSSH_AVAILABLE:
             return True
 
         def session_started(self) -> None:
-            """Initialize the simulated shell and show banner."""
+            """Initialize the simulated shell with the supplied username and show banner."""
             from backend.honeypot.shell import SimulatedShell, ShellState
+
+            # Capture and use actual supplied username
+            user = self._username if self._username and self._username != "unknown" else settings.simulated_user
+            home_dir = "/root" if user == "root" else f"/home/{user}"
 
             self._state = ShellState(
                 session_id=self._session_id,
-                user=settings.simulated_user,
+                user=user,
                 hostname=settings.simulated_hostname,
-                home_dir=settings.simulated_home_dir,
+                home_dir=home_dir,
             )
             self._shell = SimulatedShell()
+
+            # Register session with SQLite for dashboard visibility
+            try:
+                from backend.database.repository import SQLiteRepository
+                asyncio.create_task(
+                    SQLiteRepository.get_or_create_session(
+                        session_id=self._session_id,
+                        user=self._state.user,
+                        hostname=self._state.hostname,
+                        cwd=self._state.cwd,
+                        fs_state=self._state.fs.to_json()
+                    )
+                )
+            except Exception as e:
+                logger.warning(f"Could not register SSH session in SQLite: {e}")
 
             logger.info(
                 f"SSH session started | session_id={self._session_id} "
@@ -121,6 +175,7 @@ if _ASYNCSSH_AVAILABLE:
             )
 
             # Show a realistic Ubuntu SSH banner
+            now_utc = datetime.now(timezone.utc)
             banner = (
                 f"\r\nWelcome to Ubuntu 22.04.3 LTS (GNU/Linux 5.15.0-89-generic x86_64)\r\n"
                 f"\r\n"
@@ -128,7 +183,7 @@ if _ASYNCSSH_AVAILABLE:
                 f" * Management:     https://landscape.canonical.com\r\n"
                 f" * Support:        https://ubuntu.com/advantage\r\n"
                 f"\r\n"
-                f"  System information as of {datetime.utcnow().strftime('%a %b %d %H:%M:%S UTC %Y')}\r\n"
+                f"  System information as of {now_utc.strftime('%a %b %d %H:%M:%S UTC %Y')}\r\n"
                 f"\r\n"
                 f"  System load:  0.{random.randint(10, 99)}             "
                 f"Processes:             {random.randint(100, 250)}\r\n"
@@ -138,11 +193,12 @@ if _ASYNCSSH_AVAILABLE:
                 f"  Memory usage: {random.randint(20, 70)}%              "
                 f"IPv4 address for eth0: 10.0.{random.randint(0, 9)}.{random.randint(1, 254)}\r\n"
                 f"\r\n"
-                f"Last login: {datetime.utcnow().strftime('%a %b %d %H:%M:%S')} from {self._client_addr}\r\n"
+                f"Last login: {now_utc.strftime('%a %b %d %H:%M:%S')} from {self._client_addr}\r\n"
                 f"\r\n"
             )
-            self._chan.write(banner)
-            self._write_prompt()
+            if self._chan:
+                self._chan.write(banner)
+                self._write_prompt()
 
         def data_received(self, data: str, datatype) -> None:
             """Handle incoming keystroke data from the SSH client."""
@@ -200,6 +256,32 @@ if _ASYNCSSH_AVAILABLE:
                 output, exit_code, handled_by, _meta = await self._shell.execute(
                     self._state, command
                 )
+
+                # Persist SSH command and session to SQLite for frontend visibility
+                try:
+                    from backend.database.repository import SQLiteRepository
+                    classification = _meta.get("classification")
+                    await SQLiteRepository.get_or_create_session(
+                        session_id=self._session_id,
+                        user=self._state.user,
+                        hostname=self._state.hostname,
+                        cwd=self._state.cwd,
+                        fs_state=self._state.fs.to_json()
+                    )
+                    await SQLiteRepository.record_command(
+                        session_id=self._session_id,
+                        command=command,
+                        response=output,
+                        cwd=self._state.cwd,
+                        exit_code=exit_code,
+                        handled_by=handled_by,
+                        security_meta=_meta,
+                        classification=classification,
+                        fs_state=self._state.fs.to_json()
+                    )
+                except Exception as db_err:
+                    logger.warning(f"Failed to persist SSH command to SQLite: {db_err}")
+
                 # Convert Unix newlines to CRLF for terminal compatibility
                 output = output.replace("\n", "\r\n")
                 if output and not output.endswith("\r\n"):
@@ -230,12 +312,16 @@ if _ASYNCSSH_AVAILABLE:
                 )
             else:
                 prompt = "$ "
-            self._chan.write(prompt)
+            if self._chan:
+                self._chan.write(prompt)
 
         def connection_lost(self, exc: Optional[Exception]) -> None:
-            """Clean up when the SSH connection closes."""
-            global _active_connections
-            _active_connections = max(0, _active_connections - 1)
+            """Clean up when the SSH connection closes, releasing reservation exactly once."""
+            if self._release_fn:
+                self._release_fn()
+            else:
+                global _active_connections
+                _active_connections = max(0, _active_connections - 1)
             logger.info(
                 f"SSH session ended | session_id={self._session_id} "
                 f"client={self._client_addr} | active={_active_connections}"
@@ -254,6 +340,18 @@ if _ASYNCSSH_AVAILABLE:
 
         def __init__(self):
             self._client_addr: str = "unknown"
+            self._username: str = "unknown"
+            self._connection_reserved: bool = False
+
+        def _release_connection(self) -> None:
+            """Ensure connection reservations are released exactly once."""
+            global _active_connections
+            if self._connection_reserved:
+                self._connection_reserved = False
+                _active_connections = max(0, _active_connections - 1)
+                logger.info(
+                    f"SSH connection slot released | client={self._client_addr} | active={_active_connections}"
+                )
 
         def connection_made(self, conn: asyncssh.SSHServerConnection) -> None:
             self._client_addr = str(conn.get_extra_info("peername", ("unknown", 0))[0])
@@ -262,10 +360,13 @@ if _ASYNCSSH_AVAILABLE:
         def connection_lost(self, exc: Optional[Exception]) -> None:
             if exc:
                 logger.debug(f"SSH connection lost with error: {exc}")
+            # Release reservation if connection dropped before/without session
+            self._release_connection()
 
         def begin_auth(self, username: str) -> bool:
             """Begin authentication — always require credentials (no anonymous access)."""
-            logger.info(f"SSH auth attempt | username={username!r} from={self._client_addr}")
+            self._username = username or settings.simulated_user
+            logger.info(f"SSH auth attempt | username={self._username!r} from={self._client_addr}")
             return True  # Always require authentication
 
         def password_auth_supported(self) -> bool:
@@ -274,40 +375,47 @@ if _ASYNCSSH_AVAILABLE:
         async def validate_password(self, username: str, password: str) -> bool:
             """
             Accept all username/password combinations after a random delay.
-
-            The delay simulates real SSH authentication timing and slows down
-            automated brute-force tools.
+            Atomically checks and reserves connection slot under lock to prevent race conditions.
             """
             global _active_connections
+            self._username = username or settings.simulated_user
 
-            # Rate limit
-            if _active_connections >= SSH_MAX_CONNECTIONS:
+            # Atomic rate limit check and slot reservation under lock
+            async with _get_connection_lock():
+                if _active_connections >= SSH_MAX_CONNECTIONS:
+                    logger.warning(
+                        f"SSH connection limit reached ({SSH_MAX_CONNECTIONS}); "
+                        f"rejecting {self._client_addr}"
+                    )
+                    return False
+                _active_connections += 1
+                self._connection_reserved = True
+
+            try:
+                # Random auth delay
+                delay = random.uniform(_AUTH_DELAY_MIN, _AUTH_DELAY_MAX)
+                await asyncio.sleep(delay)
+
+                # Log the credential attempt (redacting password to avoid plaintext secret exposure)
                 logger.warning(
-                    f"SSH connection limit reached ({SSH_MAX_CONNECTIONS}); "
-                    f"rejecting {self._client_addr}"
+                    f"SSH credential captured | username={self._username!r} "
+                    f"password='***' from={self._client_addr} "
+                    f"delay={delay:.2f}s"
                 )
-                return False
-
-            # Random auth delay
-            delay = random.uniform(_AUTH_DELAY_MIN, _AUTH_DELAY_MAX)
-            await asyncio.sleep(delay)
-
-            # Log the credential attempt (core honeypot intelligence)
-            logger.warning(
-                f"SSH credential captured | username={username!r} "
-                f"password={password!r} from={self._client_addr} "
-                f"delay={delay:.2f}s"
-            )
-            _active_connections += 1
-            return True  # Accept everything
+                return True
+            except BaseException:
+                self._release_connection()
+                raise
 
         def session_requested(self) -> "HoneypotSSHSession":
-            """Create a new isolated honeypot session."""
+            """Create a new isolated honeypot session with actual supplied username."""
             session_id = str(uuid.uuid4())
+            user = self._username if self._username and self._username != "unknown" else settings.simulated_user
             return HoneypotSSHSession(
                 session_id=session_id,
                 client_addr=self._client_addr,
-                username="unknown",  # username available via conn context at auth time
+                username=user,
+                release_fn=self._release_connection,
             )
 
 
@@ -328,6 +436,14 @@ async def start_ssh_server(
             "Install it with: pip install asyncssh"
         )
         return
+
+    # Ensure SQLite database schema is initialized safely for standalone SSH operation
+    try:
+        from backend.database.connection import init_db
+        await init_db()
+        logger.info("SQLite short-term memory database initialized for SSH service.")
+    except Exception as db_err:
+        logger.warning(f"Could not initialize SQLite schema in SSH server: {db_err}")
 
     key_path = _generate_host_key()
 

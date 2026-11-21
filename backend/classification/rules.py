@@ -119,7 +119,7 @@ _RAW_RULES: List[Dict[str, Any]] = [
     # ── Payload Delivery ──────────────────────────────────────────────────
     {"category": "payload_delivery", "weight": 0.85,
      "evidence": "Remote file download via curl, wget, or fetch",
-     "regex": r"(?i)\b(curl|wget|fetch|aria2c|axel)\b.{0,200}(http|ftp|scp|sftp|"
+     "regex": r"(?i)\b(curl|wget|fetch|aria2c|axel)\b(?!.*(?:169\.254\.169\.254|metadata\.google\.internal|-X\s*POST|--data|-d\s*@|-F\s*['\"]?file=|-T\s+)).{0,200}(http|ftp|scp|sftp|"
                r"rsync)://"},
 
     {"category": "payload_delivery", "weight": 0.75,
@@ -203,6 +203,11 @@ _RAW_RULES: List[Dict[str, Any]] = [
                r"arp\s+-[an]|arp-scan)"},
 
     # ── Exfiltration ──────────────────────────────────────────────────────
+    {"category": "exfiltration", "weight": 0.90,
+     "evidence": "Data exfiltration via HTTP POST / upload / pipe to remote",
+     "regex": r"(?i)((tar|base64|zip|cat)\s+.{0,80}\|\s*(curl|wget|nc|ncat|netcat|socat)|"
+               r"(curl|wget)\s+.{0,100}(-X\s*POST|--data|-d\s*@|-F\s*['\"]?file=|-T\s+))"},
+
     {"category": "exfiltration", "weight": 0.85,
      "evidence": "Data compressed and sent to remote endpoint",
      "regex": r"(?i)(tar\s+.{0,60}(http|ftp|/dev/tcp)|"

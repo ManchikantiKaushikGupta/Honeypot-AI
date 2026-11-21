@@ -1,11 +1,29 @@
+from typing import Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field
+from pydantic import Field, field_validator
 
 
 class Settings(BaseSettings):
     backend_host: str = Field(default="127.0.0.1", alias="BACKEND_HOST")
     backend_port: int = Field(default=8000, alias="BACKEND_PORT")
     debug: bool = Field(default=True, alias="DEBUG")
+
+    # Database
+    database_url: str = Field(default="sqlite+aiosqlite:///./data/honeypot.db", alias="DATABASE_URL")
+
+    # Security & API Authentication
+    admin_api_key: Optional[str] = Field(default=None, alias="ADMIN_API_KEY")
+    cors_origins: str = Field(default="http://localhost:8501,http://127.0.0.1:8501", alias="CORS_ORIGINS")
+
+    # SSH Service
+    ssh_enabled: bool = Field(default=False, alias="SSH_ENABLED")
+
+    @field_validator("debug", mode="before")
+    @classmethod
+    def parse_debug(cls, v):
+        if isinstance(v, str):
+            return v.lower() in ("true", "1", "yes", "debug")
+        return bool(v)
 
     # LM Studio configuration (OpenAI-compatible)
     lm_studio_base_url: str = Field(default="http://localhost:1234/v1", alias="LM_STUDIO_BASE_URL")

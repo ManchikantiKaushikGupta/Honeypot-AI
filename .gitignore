@@ -12,6 +12,15 @@ ENV/
 # Configuration & Secrets
 .env
 *.local
+*.key
+*host_key*
+*.pem
+
+# Runtime databases & data directory
+*.db
+*.sqlite3
+honeypot.db
+data/
 
 # Testing & coverage
 .pytest_cache/

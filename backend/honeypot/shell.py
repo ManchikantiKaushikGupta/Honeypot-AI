@@ -1,9 +1,10 @@
 import shlex
-from typing import Tuple, Optional, List, Dict
+from typing import Tuple, Optional, List, Dict, Any
 from backend.honeypot.filesystem import VirtualFileSystem
 from backend.llm.client import LMStudioClient, llm_client
 from backend.memory.retriever import RAGRetriever, rag_retriever
-from backend.classification.classifier import RuleBasedClassifier, classifier as default_classifier
+from backend.classification.classifier import RuleBasedClassifier
+from backend.classification.ensemble import EnsembleClassifier, ensemble_classifier as default_classifier
 from backend.logging.logger import audit_logger
 from backend.security.input_filter import normalize_input, validate_input
 from backend.security.prompt_detector import detect_prompt_injection
@@ -28,6 +29,33 @@ class ShellState:
         prompt_symbol = "#" if self.user == "root" else "$"
         return f"{self.user}@{self.hostname}:{short_cwd}{prompt_symbol} "
 
+    def to_dict(self) -> Dict:
+        """Serializes full ShellState including filesystem and history."""
+        return {
+            "session_id": self.session_id,
+            "user": self.user,
+            "hostname": self.hostname,
+            "home_dir": self.home_dir,
+            "cwd": self.cwd,
+            "history": self.history,
+            "fs": self.fs.to_dict()
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict) -> "ShellState":
+        """Deserializes ShellState from dictionary."""
+        state = cls(
+            session_id=data["session_id"],
+            user=data.get("user", "admin"),
+            hostname=data.get("hostname", "ubuntu"),
+            home_dir=data.get("home_dir", "/home/admin")
+        )
+        state.cwd = data.get("cwd", state.home_dir)
+        state.history = data.get("history", [])
+        if "fs" in data and isinstance(data["fs"], dict):
+            state.fs = VirtualFileSystem.from_dict(data["fs"])
+        return state
+
 
 class SimulatedShell:
     """
@@ -43,7 +71,7 @@ class SimulatedShell:
         self,
         llm: Optional[LMStudioClient] = None,
         retriever: Optional[RAGRetriever] = None,
-        attack_classifier: Optional[RuleBasedClassifier] = None
+        attack_classifier: Optional[Any] = None
     ):
         self.llm = llm or llm_client
         self.retriever = retriever or rag_retriever
@@ -116,7 +144,7 @@ class SimulatedShell:
                     i += 1
                     continue
 
-                sub_out, sub_code, sub_handled, sub_meta = await self._execute_single(state, part)
+                sub_out, sub_code, sub_handled, sub_meta = await self._execute_single(state, part, skip_classification=True)
                 if sub_out:
                     combined_outputs.append(sub_out)
                 final_code = sub_code
@@ -124,8 +152,6 @@ class SimulatedShell:
                     final_handled = "llm"
                 if sub_meta.get("retrieved_knowledge"):
                     combined_meta.setdefault("retrieved_knowledge", []).extend(sub_meta["retrieved_knowledge"])
-                if sub_meta.get("classification"):
-                    combined_meta["classification"] = sub_meta["classification"]
 
                 if i + 1 < len(parts) and parts[i + 1] == "&&" and sub_code != 0:
                     break
@@ -133,11 +159,28 @@ class SimulatedShell:
 
             full_out = "\n".join(combined_outputs)
             state.history.append({"command": normalized, "output": full_out})
+
+            # Classify overall compound command once (avoids redundant classification)
+            cls_result = self.attack_classifier.classify(normalized)
+            classification_meta = cls_result.to_dict()
+            combined_meta["classification"] = classification_meta
+
+            audit_logger.log_interaction(
+                session_id=state.session_id,
+                command=normalized,
+                response_output=full_out,
+                cwd=state.cwd,
+                user=state.user,
+                handled_by=final_handled,
+                exit_code=final_code,
+                metadata={"security": combined_meta, "classification": classification_meta}
+            )
+
             return full_out, final_code, final_handled, combined_meta
 
         return await self._execute_single(state, normalized)
 
-    async def _execute_single(self, state: ShellState, normalized: str) -> Tuple[str, int, str, Dict]:
+    async def _execute_single(self, state: ShellState, normalized: str, skip_classification: bool = False) -> Tuple[str, int, str, Dict]:
         """Executes a single normalized command without chaining operators."""
         security_meta = {
             "is_valid": True,
@@ -195,6 +238,18 @@ class SimulatedShell:
         elif cmd == "history":
             out, code = self._handle_history(state, args)
             handled = "deterministic"
+        elif cmd in ("netstat", "ss"):
+            out, code = self._handle_netstat(state, args)
+            handled = "deterministic"
+        elif cmd == "ps":
+            out, code = self._handle_ps(state, args)
+            handled = "deterministic"
+        elif cmd in ("ip", "ifconfig"):
+            out, code = self._handle_ip(state, args)
+            handled = "deterministic"
+        elif cmd in ("uptime", "w"):
+            out, code = self._handle_uptime(state, args)
+            handled = "deterministic"
         else:
             # 6. Fallback or LLM-driven response with RAG context & output validation
             retrieved_context = ""
@@ -238,21 +293,22 @@ class SimulatedShell:
 
         state.history[-1]["output"] = out
 
-        # 7. Classify attacker intent (Phase 5)
-        cls_result = self.attack_classifier.classify(normalized)
-        classification_meta = cls_result.to_dict()
-        security_meta["classification"] = classification_meta
+        # 7. Classify attacker intent
+        if not skip_classification:
+            cls_result = self.attack_classifier.classify(normalized)
+            classification_meta = cls_result.to_dict()
+            security_meta["classification"] = classification_meta
 
-        audit_logger.log_interaction(
-            session_id=state.session_id,
-            command=normalized,
-            response_output=out,
-            cwd=state.cwd,
-            user=state.user,
-            handled_by=handled,
-            exit_code=code,
-            metadata={"security": security_meta, "classification": classification_meta}
-        )
+            audit_logger.log_interaction(
+                session_id=state.session_id,
+                command=normalized,
+                response_output=out,
+                cwd=state.cwd,
+                user=state.user,
+                handled_by=handled,
+                exit_code=code,
+                metadata={"security": security_meta, "classification": classification_meta}
+            )
 
         return out, code, handled, security_meta
 
@@ -344,6 +400,14 @@ class SimulatedShell:
             return f"cat: {target}: No such file or directory", 1
         if node.is_directory:
             return f"cat: {target}: Is a directory", 1
+
+        # Check read permission for non-root users
+        if state.user != "root" and node.owner != state.user:
+            perms = node.permissions.strip()
+            other_read = perms[-3] if len(perms) >= 9 else "-"
+            if other_read != "r":
+                return f"cat: {target}: Permission denied", 1
+
         return node.content.rstrip("\n"), 0
 
     def _handle_echo(self, state: ShellState, args: List[str]) -> Tuple[str, int]:
@@ -374,3 +438,41 @@ class SimulatedShell:
         for i, h in enumerate(state.history, start=1):
             lines.append(f"{i:>5}  {h['command']}")
         return "\n".join(lines), 0
+
+    def _handle_netstat(self, state: ShellState, args: List[str]) -> Tuple[str, int]:
+        return (
+            "Active Internet connections (only servers)\n"
+            "Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name    \n"
+            "tcp        0      0 0.0.0.0:22              0.0.0.0:*               LISTEN      842/sshd: /usr/sbin \n"
+            "tcp        0      0 127.0.0.1:3306          0.0.0.0:*               LISTEN      911/mysqld          \n"
+            "tcp        0      0 0.0.0.0:80              0.0.0.0:*               LISTEN      1024/nginx: master  \n"
+            "tcp6       0      0 :::22                   :::*                    LISTEN      842/sshd: /usr/sbin "
+        ), 0
+
+    def _handle_ps(self, state: ShellState, args: List[str]) -> Tuple[str, int]:
+        arg_str = " ".join(args) if args else "aux"
+        return (
+            "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\n"
+            "root           1  0.0  0.2 168340 11420 ?        Ss   08:00   0:01 /sbin/init\n"
+            "root         412  0.0  0.1  28412  6100 ?        Ss   08:00   0:00 /lib/systemd/systemd-journald\n"
+            "root         610  0.0  0.1  14216  4200 ?        Ss   08:00   0:00 /usr/sbin/cron -f\n"
+            "root         842  0.0  0.1  15812  5800 ?        Ss   08:00   0:00 sshd: /usr/sbin/sshd -D [listener]\n"
+            "root        1024  0.0  0.2  55120  9400 ?        Ss   08:00   0:00 nginx: master process /usr/sbin/nginx\n"
+            f"{state.user:<8}    1422  0.0  0.1  18420  6100 pts/0    Ss   08:34   0:00 -bash\n"
+            f"{state.user:<8}    1502  0.0  0.0  21004  3200 pts/0    R+   08:35   0:00 ps {arg_str}"
+        ), 0
+
+    def _handle_ip(self, state: ShellState, args: List[str]) -> Tuple[str, int]:
+        return (
+            "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n"
+            "    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n"
+            "    inet 127.0.0.1/8 scope host lo\n"
+            "       valid_lft forever preferred_lft forever\n"
+            "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000\n"
+            "    link/ether 52:54:00:12:34:56 brd ff:ff:ff:ff:ff:ff\n"
+            "    inet 10.0.2.212/24 brd 10.0.2.255 scope global dynamic eth0\n"
+            "       valid_lft 86120sec preferred_lft 86120sec"
+        ), 0
+
+    def _handle_uptime(self, state: ShellState, args: List[str]) -> Tuple[str, int]:
+        return " 14:15:20 up 3 days,  4:12,  1 user,  load average: 0.18, 0.12, 0.08", 0

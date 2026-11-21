@@ -21,6 +21,7 @@ class ClassificationResult(BaseModel):
     mitre_tactic_name: str
     mitre_technique_ids: List[str]
     is_uncertain: bool
+    classification_method: Optional[str] = "rule-based"
 
 
 class CommandRequest(BaseModel):
@@ -110,15 +111,29 @@ class CategoryDistributionItem(BaseModel):
     count: int
 
 
+class MethodDistributionItem(BaseModel):
+    method: str
+    count: int
+
+
 class IndicatorResponse(BaseModel):
     type: str
     value: str
     context: str
     command: str
     confidence: float
+    hash_type: Optional[str] = None
+    is_inferred: bool = False
+    validation_status: str = "unvalidated"
+    source_attribution: str = "command_observation"
+    scope: Optional[str] = None
+    session_id: Optional[str] = None
+    timestamp: Optional[str] = None
+    evidence: List[str] = Field(default_factory=list)
 
 
 class CTIReportResponse(BaseModel):
+    schema_version: str = "3.0"
     session_id: str
     threat_level: str
     threat_score: float
@@ -129,3 +144,77 @@ class CTIReportResponse(BaseModel):
     indicators: List[IndicatorResponse]
     attack_chain: Dict[str, Any]
     narrative_summary: str
+    progression: Optional[Dict[str, Any]] = None
+    session_info: Optional[Dict[str, Any]] = None
+    attacker_behavior: Optional[Dict[str, Any]] = None
+    observed_attack_stages: List[Dict[str, Any]] = Field(default_factory=list)
+    suspicious_command_sequences: List[Dict[str, Any]] = Field(default_factory=list)
+    download_locations: List[Dict[str, Any]] = Field(default_factory=list)
+    ioc_validation_summary: Optional[Dict[str, Any]] = None
+    technique_evidence: List[Dict[str, Any]] = Field(default_factory=list)
+    command_line_indicators: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class AttackStageResponse(BaseModel):
+    stage: str
+    label: str
+    mitre_tactic_id: str
+    mitre_tactic_name: str
+    is_inferred: bool
+    confidence: float
+    first_seen: str
+    last_seen: str
+    command_count: int
+    evidence_commands: List[str] = Field(default_factory=list)
+    techniques: List[str] = Field(default_factory=list)
+    revisit_count: int = 0
+    inferred_reason: Optional[str] = None
+
+
+class SuspiciousCombinationResponse(BaseModel):
+    pattern_name: str
+    severity: str
+    description: str
+    matched_commands: List[str]
+    mitre_tactics: List[str]
+    confidence: float
+
+
+class BehaviouralShiftResponse(BaseModel):
+    from_stage: str
+    to_stage: str
+    timestamp: str
+    description: str
+    velocity: str
+    time_delta_seconds: float
+
+
+class BehaviouralAssessmentResponse(BaseModel):
+    primary_intent: str
+    sophistication_level: str
+    current_posture: str
+    progression_level: str
+    overall_confidence: float
+    is_meaningful_attack_sequence: bool
+    summary: str
+
+
+class AttackProgressionResponse(BaseModel):
+    session_id: str
+    first_observed_at: str
+    last_observed_at: str
+    duration_seconds: float
+    total_commands: int
+    current_stage: str
+    stages: List[AttackStageResponse]
+    stage_sequence: List[str]
+    skipped_stages: List[str]
+    revisited_stages: List[str]
+    suspicious_combinations: List[SuspiciousCombinationResponse]
+    behavioural_shifts: List[BehaviouralShiftResponse]
+    assessment: BehaviouralAssessmentResponse
+    explainability: Dict[str, Any]
+    progression_level: str
+    confidence: float
+    is_meaningful_attack_sequence: bool
+

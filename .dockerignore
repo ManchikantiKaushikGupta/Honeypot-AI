@@ -25,6 +25,15 @@ htmlcov/
 data/
 *.db
 *.sqlite3
+honeypot.db
+
+# SSH Keys and secrets
+*.key
+*host_key*
+*.pem
+.env
+.env.*
+!.env.example
 
 # IDE
 .idea/

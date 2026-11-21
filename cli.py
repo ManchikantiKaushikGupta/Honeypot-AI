@@ -18,6 +18,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 from backend.config import settings
 from backend.database.connection import init_db
+from backend.database.repository import SQLiteRepository
 from backend.honeypot.shell import SimulatedShell, ShellState
 from backend.memory.long_term import long_term_memory
 from backend.memory.curated_seed import seed_default_knowledge
@@ -98,6 +99,12 @@ async def main():
         hostname=settings.simulated_hostname,
         home_dir=settings.simulated_home_dir,
     )
+    await SQLiteRepository.get_or_create_session(
+        session_id=session_id,
+        user=state.user,
+        hostname=state.hostname,
+        cwd=state.cwd
+    )
 
     print(BANNER)
 
@@ -123,6 +130,21 @@ async def main():
 
         # Execute in simulated shell
         output, exit_code, handled_by, security_meta = await shell.execute(state, user_input)
+
+        # Persist to SQLite
+        try:
+            await SQLiteRepository.record_command(
+                session_id=session_id,
+                command=user_input,
+                response=output,
+                cwd=state.cwd,
+                exit_code=exit_code,
+                handled_by=handled_by,
+                security_meta=security_meta,
+                classification=security_meta.get("classification")
+            )
+        except Exception as db_err:
+            pass
 
         # Print command output if any
         if output:

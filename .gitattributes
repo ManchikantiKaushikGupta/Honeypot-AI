@@ -1,2 +1,16 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Exclude runtime databases, SSH private keys, and secrets from distributable archives (git archive)
+.env export-ignore
+.env.* export-ignore
+.env.example -export-ignore
+*.db export-ignore
+*.sqlite3 export-ignore
+honeypot.db export-ignore
+data/ export-ignore
+*.key export-ignore
+*host_key* export-ignore
+*.pem export-ignore
+logs/ export-ignore
+*.log export-ignore

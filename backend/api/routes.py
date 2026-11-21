@@ -1,13 +1,14 @@
 from fastapi import APIRouter, HTTPException, Depends
 from datetime import datetime, timezone
 from typing import List, Dict, Any
+from fastapi import Query
 
 from backend.api.schemas import (
     CommandRequest, TerminalResponse, SessionInfo, HealthResponse,
     SecurityCheckResult, ClassificationResult,
     KnowledgeItemRequest, KnowledgeItemResponse, RetrieveRequest, RetrieveResponse, RetrieveMatch,
-    ClassifyRequest, CategoryInfo, CategoryDistributionItem,
-    CTIReportResponse, IndicatorResponse
+    ClassifyRequest, CategoryInfo, CategoryDistributionItem, MethodDistributionItem,
+    CTIReportResponse, IndicatorResponse, AttackProgressionResponse
 )
 from backend.honeypot.session import session_manager
 from backend.llm.client import llm_client
@@ -15,10 +16,13 @@ from backend.config import settings
 from backend.database.repository import SQLiteRepository
 from backend.memory.long_term import long_term_memory
 from backend.memory.retriever import rag_retriever
-from backend.classification.classifier import classifier as attack_classifier
+from backend.classification.ensemble import ensemble_classifier as attack_classifier
 from backend.classification.categories import CATEGORIES
 from backend.cti.analyzer import session_cti_analyzer
 from backend.cti.extractor import indicator_extractor
+from backend.cti.progression_analyzer import progression_analyzer
+from backend.cti.mitre_mapper import mitre_mapper
+from backend.api.auth import verify_admin_key
 
 router = APIRouter()
 
@@ -39,7 +43,7 @@ async def execute_command(req: CommandRequest):
     # Extract classification from security_meta (set by shell.execute Phase 5)
     classification = security_meta.pop("classification", None)
 
-    # Persist to SQLite (with classification)
+    # Persist to SQLite (with classification and updated filesystem state)
     await SQLiteRepository.record_command(
         session_id=session.session_id,
         command=req.command,
@@ -48,7 +52,8 @@ async def execute_command(req: CommandRequest):
         exit_code=exit_code,
         handled_by=handled_by,
         security_meta=security_meta,
-        classification=classification
+        classification=classification,
+        fs_state=session.fs.to_json()
     )
 
     return TerminalResponse(
@@ -66,7 +71,7 @@ async def execute_command(req: CommandRequest):
     )
 
 
-@router.get("/sessions", response_model=List[SessionInfo])
+@router.get("/sessions", response_model=List[SessionInfo], dependencies=[Depends(verify_admin_key)])
 async def list_sessions():
     """Returns active session metadata persisted in SQLite."""
     raw = await session_manager.list_sessions()
@@ -83,13 +88,13 @@ async def list_sessions():
     ]
 
 
-@router.get("/sessions/{session_id}/commands")
+@router.get("/sessions/{session_id}/commands", dependencies=[Depends(verify_admin_key)])
 async def get_session_commands(session_id: str):
     """Retrieves command history for a session from SQLite."""
     return await SQLiteRepository.get_session_commands(session_id)
 
 
-@router.post("/sessions/{session_id}/reset")
+@router.post("/sessions/{session_id}/reset", dependencies=[Depends(verify_admin_key)])
 async def reset_session(session_id: str):
     """Resets the virtual filesystem and state for a specific session."""
     await session_manager.reset_session(session_id)
@@ -111,7 +116,7 @@ async def health_check():
     )
 
 
-@router.get("/memory/knowledge", response_model=List[KnowledgeItemResponse])
+@router.get("/memory/knowledge", response_model=List[KnowledgeItemResponse], dependencies=[Depends(verify_admin_key)])
 async def list_curated_knowledge(limit: int = 50):
     """Lists curated attack knowledge records stored in ChromaDB."""
     records = long_term_memory.list_knowledge(limit=limit)
@@ -125,7 +130,7 @@ async def list_curated_knowledge(limit: int = 50):
     ]
 
 
-@router.post("/memory/knowledge", response_model=KnowledgeItemResponse)
+@router.post("/memory/knowledge", response_model=KnowledgeItemResponse, dependencies=[Depends(verify_admin_key)])
 async def add_curated_knowledge(item: KnowledgeItemRequest):
     """Adds or updates a curated knowledge record in ChromaDB long-term memory."""
     long_term_memory.add_knowledge(
@@ -143,7 +148,7 @@ async def add_curated_knowledge(item: KnowledgeItemRequest):
     )
 
 
-@router.post("/memory/retrieve", response_model=RetrieveResponse)
+@router.post("/memory/retrieve", response_model=RetrieveResponse, dependencies=[Depends(verify_admin_key)])
 async def test_retrieval(req: RetrieveRequest):
     """Tests semantic retrieval and prompt context formatting for a command or query."""
     matches = rag_retriever.retrieve(
@@ -182,7 +187,8 @@ async def classify_command(req: ClassifyRequest):
         mitre_tactic_id=result.mitre_tactic_id,
         mitre_tactic_name=result.mitre_tactic_name,
         mitre_technique_ids=result.mitre_technique_ids,
-        is_uncertain=result.is_uncertain
+        is_uncertain=result.is_uncertain,
+        classification_method=result.classification_method
     )
 
 
@@ -201,7 +207,7 @@ async def list_categories():
     ]
 
 
-@router.get("/classification/distribution", response_model=List[CategoryDistributionItem])
+@router.get("/classification/distribution", response_model=List[CategoryDistributionItem], dependencies=[Depends(verify_admin_key)])
 async def get_classification_distribution():
     """Retrieves attack category frequency distribution across all recorded session commands."""
     rows = await SQLiteRepository.get_category_distribution()
@@ -211,14 +217,24 @@ async def get_classification_distribution():
     ]
 
 
-@router.get("/cti/session/{session_id}", response_model=CTIReportResponse)
+@router.get("/classification/methods", response_model=List[MethodDistributionItem], dependencies=[Depends(verify_admin_key)])
+async def get_classification_methods_distribution():
+    """Retrieves distribution of classification methods (rule-based, ml, ensemble) used across commands."""
+    rows = await SQLiteRepository.get_method_distribution()
+    return [
+        MethodDistributionItem(method=r["method"], count=r["count"])
+        for r in rows
+    ]
+
+
+@router.get("/cti/session/{session_id}", response_model=CTIReportResponse, dependencies=[Depends(verify_admin_key)])
 async def get_session_cti(session_id: str):
     """Generates a structured CTI report for a given session."""
     report = await session_cti_analyzer.analyze_session(session_id)
     return CTIReportResponse(**report.to_dict())
 
 
-@router.post("/cti/session/{session_id}/curate", response_model=Dict[str, Any])
+@router.post("/cti/session/{session_id}/curate", response_model=Dict[str, Any], dependencies=[Depends(verify_admin_key)])
 async def curate_session_cti(session_id: str):
     """
     Curates intelligence from a session and stores it into long-term memory (ChromaDB)
@@ -230,18 +246,64 @@ async def curate_session_cti(session_id: str):
     return res
 
 
-@router.get("/cti/indicators", response_model=List[IndicatorResponse])
-async def list_recent_indicators(limit: int = 100):
-    """Extracts and aggregates unique IOCs observed across recent sessions."""
+@router.get("/cti/techniques", response_model=List[Dict[str, str]], dependencies=[Depends(verify_admin_key)])
+async def list_cti_techniques():
+    """List only techniques present in the local, MITRE-referenced rule set."""
+    return mitre_mapper.list_techniques()
+
+
+@router.get("/cti/indicators", response_model=List[IndicatorResponse], dependencies=[Depends(verify_admin_key)])
+async def list_recent_indicators(
+    limit: int = Query(default=100, ge=1, le=1000),
+    ioc_type: str | None = None,
+    attack_category: str | None = None,
+    technique_id: str | None = None,
+    session_id: str | None = None,
+    start_time: datetime | None = None,
+    end_time: datetime | None = None,
+    validation_status: str | None = None,
+):
+    """Extract and filter observed IOCs. Existing no-filter calls remain valid."""
     sessions = await SQLiteRepository.list_sessions()
-    all_indicators = []
+    all_indicators: List[IndicatorResponse] = []
     seen = set()
 
-    for s in sessions[:20]:
-        cmds = await SQLiteRepository.get_session_commands(s["session_id"], limit=50)
+    selected = [s for s in sessions if not session_id or s["session_id"] == session_id]
+    for s in selected:
+        cmds = await SQLiteRepository.get_session_commands(s["session_id"], limit=200)
+        if start_time or end_time:
+            filtered = []
+            for command in cmds:
+                try:
+                    ts = datetime.fromisoformat(command.get("timestamp", "").replace("Z", "+00:00"))
+                except (ValueError, TypeError):
+                    continue
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+                start = start_time if start_time and start_time.tzinfo else (start_time.replace(tzinfo=timezone.utc) if start_time else None)
+                end = end_time if end_time and end_time.tzinfo else (end_time.replace(tzinfo=timezone.utc) if end_time else None)
+                if start and ts < start:
+                    continue
+                if end and ts > end:
+                    continue
+                filtered.append(command)
+            cmds = filtered
+        if technique_id:
+            technique_ids = {t.technique_id for t in mitre_mapper.map_session(cmds)}
+            if technique_id not in technique_ids:
+                continue
         inds = indicator_extractor.extract_session(cmds)
         for ind in inds:
-            key = f"{ind.type}:{ind.value.lower()}"
+            if ioc_type and ind.type != ioc_type:
+                continue
+            if validation_status and ind.validation_status != validation_status:
+                continue
+            if attack_category and not any(
+                c.get("attack_category") == attack_category and c.get("command") == ind.command
+                for c in cmds
+            ):
+                continue
+            key = f"{s['session_id']}:{ind.type}:{ind.value}"
             if key not in seen:
                 seen.add(key)
                 all_indicators.append(
@@ -250,7 +312,15 @@ async def list_recent_indicators(limit: int = 100):
                         value=ind.value,
                         context=ind.context,
                         command=ind.command,
-                        confidence=ind.confidence
+                        confidence=ind.confidence,
+                        hash_type=ind.hash_type,
+                        is_inferred=ind.is_inferred,
+                        validation_status=ind.validation_status,
+                        source_attribution=ind.source_attribution,
+                        scope=ind.scope,
+                        session_id=s["session_id"],
+                        timestamp=next((c.get("timestamp") for c in cmds if c.get("command") == ind.command), None),
+                        evidence=ind.evidence or [ind.command],
                     )
                 )
                 if len(all_indicators) >= limit:
@@ -259,3 +329,27 @@ async def list_recent_indicators(limit: int = 100):
             break
 
     return all_indicators
+
+
+@router.get("/sessions/{session_id}/progression", response_model=AttackProgressionResponse, dependencies=[Depends(verify_admin_key)])
+async def get_session_progression(session_id: str):
+    """
+    Returns full behavioural attack progression analysis for a session.
+    Calculates on the fly and caches to SQLite.
+    """
+    report = await progression_analyzer.analyze_session(session_id)
+    return AttackProgressionResponse(**report.to_dict())
+
+
+@router.post("/sessions/{session_id}/progression/analyze", response_model=AttackProgressionResponse, dependencies=[Depends(verify_admin_key)])
+async def force_analyze_session_progression(session_id: str):
+    """Forces re-analysis and re-evaluation of attack progression for a session."""
+    report = await progression_analyzer.analyze_session(session_id)
+    return AttackProgressionResponse(**report.to_dict())
+
+
+@router.get("/progressions", response_model=List[Dict[str, Any]], dependencies=[Depends(verify_admin_key)])
+async def list_progressions(limit: int = 50):
+    """Lists recent session attack progression summaries."""
+    return await SQLiteRepository.list_progressions(limit=limit)
+

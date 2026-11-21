@@ -2,7 +2,7 @@ import httpx
 import logging
 from typing import Optional, Dict, Any
 from backend.config import settings
-from backend.llm.prompts import build_shell_prompt
+from backend.llm.prompts import build_shell_prompt, FEW_SHOT_EXAMPLES
 
 logger = logging.getLogger("honeypot.llm")
 
@@ -59,6 +59,11 @@ class LMStudioClient:
         messages = [
             {"role": "system", "content": system_instruction}
         ]
+
+        # Add few-shot examples so local models strictly follow raw terminal format
+        for example in FEW_SHOT_EXAMPLES:
+            messages.append({"role": "user", "content": example["command"]})
+            messages.append({"role": "assistant", "content": example["output"]})
 
         # Include up to 3 recent command exchanges for terminal continuity if available
         if recent_history:

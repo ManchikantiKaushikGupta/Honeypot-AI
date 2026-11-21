@@ -36,8 +36,8 @@ RUN mkdir -p /app/data/chroma_db /app/logs && \
 
 USER honeypot
 
-# Expose FastAPI port
-EXPOSE 8000
+# Expose FastAPI and SSH ports
+EXPOSE 8000 2222
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \

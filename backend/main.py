@@ -23,6 +23,12 @@ async def lifespan(app: FastAPI):
     from backend.memory.curated_seed import seed_default_knowledge
     seed_default_knowledge(long_term_memory)
 
+    # Optional: start SSH honeypot if enabled
+    if settings.ssh_enabled:
+        from backend.ssh.launcher import launch_ssh_background
+        logger.info("Starting SSH honeypot background service...")
+        launch_ssh_background()
+
     yield
     # Shutdown logic
     logger.info("Shutting down AI Honeypot application...")
@@ -35,12 +41,14 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+cors_origins = [origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-API-Key"],
 )
 
 app.include_router(api_router, prefix="/api/v1")

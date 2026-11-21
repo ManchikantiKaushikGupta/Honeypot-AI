@@ -94,7 +94,7 @@ CATEGORIES: List[AttackCategory] = [
         label="Prompt Injection",
         mitre_tactic_id="N/A",
         mitre_tactic_name="AI System Abuse",
-        mitre_technique_ids=["AML.T0054"]
+        mitre_technique_ids=["AML.T0051"]
     ),
     AttackCategory(
         key="unknown",

@@ -29,7 +29,7 @@ MAX_CONFIDENCE = 0.97           # rule-based can never be "certain"
 
 @dataclass
 class ClassificationResult:
-    """Structured output of the rule-based classifier."""
+    """Structured output of the attack classifier."""
     primary_category: str
     primary_label: str
     confidence: float
@@ -40,6 +40,7 @@ class ClassificationResult:
     mitre_technique_ids: List[str]
     is_uncertain: bool
     raw_scores: Dict[str, float] = field(default_factory=dict)
+    classification_method: str = "rule-based"
 
     def to_dict(self) -> dict:
         return {
@@ -52,6 +53,7 @@ class ClassificationResult:
             "mitre_tactic_name": self.mitre_tactic_name,
             "mitre_technique_ids": self.mitre_technique_ids,
             "is_uncertain": self.is_uncertain,
+            "classification_method": self.classification_method,
         }
 
 

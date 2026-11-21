@@ -12,10 +12,20 @@ from typing import List, Dict, Any, Optional
 
 from backend.cti.extractor import indicator_extractor, Indicator
 from backend.cti.attack_chain import attack_chain_sequencer, AttackChainSummary
+from backend.cti.progression_analyzer import progression_analyzer, AttackProgressionReport
+from backend.cti.mitre_mapper import mitre_mapper
 from backend.database.repository import SQLiteRepository
 from backend.memory.long_term import long_term_memory
 
 logger = logging.getLogger("honeypot.cti.analyzer")
+
+
+def _count_by(items: List[Dict[str, Any]], key: str) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    for item in items:
+        value = item.get(key) or "unknown"
+        counts[value] = counts.get(value, 0) + 1
+    return counts
 
 
 @dataclass
@@ -25,6 +35,12 @@ class MitreTechniqueEvidence:
     category: str
     evidence_commands: List[str]
     confidence: float
+    technique_id: str = ""
+    mapping_source: str = "pattern_match"
+    supporting_evidence: List[str] = field(default_factory=list)
+    technique_name: str = ""
+    reference_url: str = ""
+    context_evidence: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -32,7 +48,13 @@ class MitreTechniqueEvidence:
             "tactic_name": self.tactic_name,
             "category": self.category,
             "evidence_commands": self.evidence_commands,
-            "confidence": round(self.confidence, 4)
+            "confidence": round(self.confidence, 4),
+            "technique_id": self.technique_id,
+            "technique_name": self.technique_name,
+            "reference_url": self.reference_url,
+            "context_evidence": self.context_evidence,
+            "mapping_source": self.mapping_source,
+            "supporting_evidence": self.supporting_evidence or self.evidence_commands,
         }
 
 
@@ -48,9 +70,19 @@ class SessionCTIReport:
     indicators: List[Dict[str, Any]]
     attack_chain: Dict[str, Any]
     narrative_summary: str
+    progression: Optional[Dict[str, Any]] = None
+    session_info: Dict[str, Any] = field(default_factory=dict)
+    command_line_indicators: List[Dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        stages = self.attack_chain.get("stages", []) if self.attack_chain else []
+        sequences = []
+        for stage in stages:
+            cmds = stage.get("commands", [])
+            if cmds and (len(cmds) > 1 or any(x in str(cmds[0]).lower() for x in ("&&", "|", ";"))):
+                sequences.append({"stage_index": stage.get("stage_index"), "category": stage.get("category"), "commands": cmds, "confidence": 0.6, "is_inferred": False})
+        d = {
+            "schema_version": "3.0",
             "session_id": self.session_id,
             "threat_level": self.threat_level,
             "threat_score": round(self.threat_score, 2),
@@ -60,8 +92,30 @@ class SessionCTIReport:
             "techniques": [t.to_dict() for t in self.techniques],
             "indicators": self.indicators,
             "attack_chain": self.attack_chain,
-            "narrative_summary": self.narrative_summary
+            "narrative_summary": self.narrative_summary,
+            "session_info": self.session_info or {"session_id": self.session_id, "total_commands": self.total_commands},
+            "attacker_behavior": {
+                "attack_progression": self.attack_progression,
+                "tactics_observed": self.tactics_observed,
+                "categories_observed": list(dict.fromkeys(stage.get("category", "unknown") for stage in stages)),
+                "stage_transitions": self.attack_chain.get("transitions", []) if self.attack_chain else [],
+            },
+            "observed_attack_stages": stages,
+            "suspicious_command_sequences": sequences,
+            "command_line_indicators": self.command_line_indicators,
+            "download_locations": [i for i in self.indicators if i.get("context") == "download_location"],
+            "ioc_validation_summary": {
+                "total": len(self.indicators),
+                "directly_observed": sum(not i.get("is_inferred", False) for i in self.indicators),
+                "inferred": sum(bool(i.get("is_inferred", False)) for i in self.indicators),
+                "by_status": _count_by(self.indicators, "validation_status"),
+                "maliciousness_assessed": False,
+            },
+            "technique_evidence": [t.to_dict() for t in self.techniques],
         }
+        if self.progression is not None:
+            d["progression"] = self.progression
+        return d
 
 
 class SessionCTIAnalyzer:
@@ -71,7 +125,12 @@ class SessionCTIAnalyzer:
 
     async def analyze_session(self, session_id: str) -> SessionCTIReport:
         commands = await SQLiteRepository.get_session_commands(session_id, limit=200)
-        return self.analyze_commands(session_id, commands)
+        report = self.analyze_commands(session_id, commands)
+        session = await SQLiteRepository.get_session(session_id)
+        session = session or {"session_id": session_id}
+        report.session_info = {key: session[key] for key in ("session_id", "created_at", "last_active_at", "user", "hostname", "cwd", "command_count") if key in session}
+        report.session_info["total_commands"] = report.total_commands
+        return report
 
     def analyze_commands(self, session_id: str, commands: List[Dict[str, Any]]) -> SessionCTIReport:
         if not commands:
@@ -96,43 +155,28 @@ class SessionCTIAnalyzer:
         chain_summary = attack_chain_sequencer.sequence_session(session_id, commands)
 
         # 3. Aggregate MITRE Techniques & Evidence
-        tech_map: Dict[str, Dict[str, Any]] = {}
-        for c in commands:
-            cat = c.get("attack_category")
-            if not cat or cat == "unknown":
-                continue
-            tactic_id = c.get("mitre_tactic_id") or "N/A"
-            conf = c.get("classification_confidence") or 0.5
-            cmd_text = c.get("command", "")
+        technique_matches = mitre_mapper.map_session(commands)
+        techniques = [MitreTechniqueEvidence(
+            tactic_id=match.tactic_id,
+            tactic_name=match.tactic_name,
+            category=match.attack_category or "unknown",
+            evidence_commands=match.supporting_evidence or [match.evidence_command],
+            confidence=match.confidence,
+            technique_id=match.technique_id,
+            mapping_source=match.mapping_source,
+            supporting_evidence=match.supporting_evidence or [match.evidence_command],
+            technique_name=match.technique_name,
+            reference_url=match.reference_url,
+            context_evidence=match.context_evidence or [],
+        ) for match in technique_matches]
 
-            key = f"{tactic_id}:{cat}"
-            if key not in tech_map:
-                tech_map[key] = {
-                    "tactic_id": tactic_id,
-                    "tactic_name": c.get("attack_label", cat.title()),
-                    "category": cat,
-                    "evidence_commands": [],
-                    "confidences": []
-                }
-            if cmd_text not in tech_map[key]["evidence_commands"]:
-                tech_map[key]["evidence_commands"].append(cmd_text)
-            tech_map[key]["confidences"].append(conf)
+        # 4. Progression Analysis
+        progression_report = progression_analyzer.analyze_commands(session_id, commands)
 
-        techniques = [
-            MitreTechniqueEvidence(
-                tactic_id=v["tactic_id"],
-                tactic_name=v["tactic_name"],
-                category=v["category"],
-                evidence_commands=v["evidence_commands"],
-                confidence=sum(v["confidences"]) / len(v["confidences"])
-            )
-            for v in tech_map.values()
-        ]
-
-        # 4. Compute Threat Level & Threat Score [0.0, 10.0]
+        # 5. Compute Threat Level & Threat Score [0.0, 10.0]
         threat_level, threat_score = self._compute_threat(commands, raw_indicators, techniques)
 
-        # 5. Generate Narrative Summary
+        # 6. Generate Narrative Summary
         narrative = self._generate_narrative(
             session_id=session_id,
             threat_level=threat_level,
@@ -152,7 +196,14 @@ class SessionCTIAnalyzer:
             techniques=techniques,
             indicators=indicators_dict,
             attack_chain=chain_summary.to_dict(),
-            narrative_summary=narrative
+            narrative_summary=narrative,
+            progression=progression_report.to_dict(),
+            command_line_indicators=[
+                {"command": c.get("command", ""), "attack_category": c.get("attack_category", "unknown"),
+                 "confidence": c.get("classification_confidence", 0.0), "timestamp": c.get("timestamp", ""),
+                 "is_inferred": False, "supporting_evidence": [c.get("command", "")]}
+                for c in commands if c.get("attack_category") not in (None, "unknown")
+            ]
         )
 
     def _compute_threat(
@@ -236,8 +287,32 @@ class SessionCTIAnalyzer:
         if report.total_commands == 0:
             return None
 
-        # Update SQLite session summary
+        # Update SQLite session summary and attack progression
         await SQLiteRepository.update_session_summary(session_id, report.narrative_summary)
+        if report.progression:
+            await SQLiteRepository.save_progression(session_id, report.progression)
+
+        # Persist validated observed artifacts and technique evidence locally.
+        for indicator in report.indicators:
+            normalized = indicator.get("value", "")
+            await SQLiteRepository.save_ioc({
+                "ioc_key": f"{indicator.get('type')}:{normalized}",
+                "type": indicator.get("type", "unknown"),
+                "value": normalized,
+                "hash_type": indicator.get("hash_type"),
+                "context": indicator.get("context"),
+                "validation_status": indicator.get("validation_status", "unvalidated"),
+                "scope": indicator.get("scope"),
+                "is_inferred": indicator.get("is_inferred", False),
+                "source_attribution": indicator.get("source_attribution", "command_observation"),
+                "confidence": indicator.get("confidence", 0.0),
+                "first_seen_session": session_id,
+                "sample_command": indicator.get("command"),
+                "evidence": indicator.get("evidence", []),
+            })
+        await SQLiteRepository.save_technique_evidence(
+            session_id, [technique.to_dict() for technique in report.techniques]
+        )
 
         # Ingest into ChromaDB long-term memory if threat is noteworthy
         doc_id = f"CTI-{session_id}"
@@ -257,12 +332,11 @@ class SessionCTIAnalyzer:
             "progression": report.attack_progression
         }
 
-        long_term_memory.add_knowledge(
-            doc_id=doc_id,
-            document=document_text,
-            metadata=metadata
-        )
-        logger.info(f"Persisted curated CTI record {doc_id} into ChromaDB long-term memory.")
+        try:
+            long_term_memory.add_knowledge(doc_id=doc_id, document=document_text, metadata=metadata)
+            logger.info(f"Persisted curated CTI record {doc_id} into ChromaDB long-term memory.")
+        except Exception:
+            logger.warning("Optional CTI memory enrichment is unavailable; SQLite report persistence succeeded.", exc_info=True)
         return report.to_dict()
 
 

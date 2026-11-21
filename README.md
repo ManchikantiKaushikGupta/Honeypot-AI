@@ -91,13 +91,13 @@ pip install -r requirements.txt
 
 ```bash
 cp .env.example .env
-# Edit .env if needed (LM Studio URL, simulated user, etc.)
+# Edit .env to set your LM Studio URL, admin API key, etc.
 ```
 
 Key `.env` settings:
 
 ```env
-# LM Studio endpoint (leave as-is if running default LM Studio)
+# LM Studio endpoint (leave as-is for default LM Studio)
 LM_STUDIO_BASE_URL=http://localhost:1234/v1
 
 # Simulated shell identity
@@ -107,6 +107,15 @@ SIMULATED_HOSTNAME=ubuntu
 # RAG / ChromaDB
 CHROMA_PERSIST_DIR=./data/chroma_db
 RAG_ENABLED=True
+
+# Admin API key — leave empty to disable auth (development), set for production
+ADMIN_API_KEY=
+
+# CORS origins for the backend (comma-separated, or * for open during development)
+CORS_ORIGINS=http://localhost:8501
+
+# SQLite path (relative to working directory; created automatically)
+DATABASE_URL=sqlite+aiosqlite:///./data/honeypot.db
 ```
 
 ### 3. Start the Backend
@@ -118,7 +127,7 @@ uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 - API docs: http://127.0.0.1:8000/docs
 - Health check: http://127.0.0.1:8000/api/v1/health
 
-### 4. Start the Dashboard
+### 4. Start the Dashboard (Web Terminal)
 
 In a separate terminal:
 
@@ -128,17 +137,50 @@ streamlit run frontend/app.py
 
 Open http://localhost:8501
 
-### 5. (Optional) Start the SSH Honeypot
+> [!NOTE] The frontend reads `BACKEND_API_URL` from the environment (falls back to `BACKEND_URL/api/v1`).
+> For local development the default points to `http://localhost:8000/api/v1`.
+
+### 5. Start the SSH Honeypot
 
 ```bash
 python -m backend.ssh.launcher
 ```
 
-Connect from any SSH client:
+Connect from any SSH client — **any username/password is accepted** (honeypot behaviour):
+
 ```bash
-ssh admin@localhost -p 2222
-# Any username/password is accepted (honeypot behavior)
+ssh anyuser@127.0.0.1 -p 2222
+# password: anything
 ```
+
+> [!IMPORTANT]
+> SSH is bound to `127.0.0.1:2222` by default. Set `SSH_HOST=0.0.0.0` only if you
+> intentionally want to expose it to the network. Keep the host key file permissions
+> at `0600` (auto-enforced at startup on POSIX).
+
+---
+
+## 🔐 Admin API Authentication
+
+Sensitive endpoints (`/sessions`, `/memory/*`, `/cti/*`, `/classification/distribution`)
+are protected by an optional API key.
+
+**To enable:**
+```env
+ADMIN_API_KEY=your-secret-key-here
+```
+
+**To call protected endpoints:**
+```bash
+# X-API-Key header
+curl -H "X-API-Key: your-secret-key-here" http://localhost:8000/api/v1/sessions
+
+# Or Bearer token
+curl -H "Authorization: Bearer your-secret-key-here" http://localhost:8000/api/v1/sessions
+```
+
+**Honeypot endpoints remain open** — `/api/v1/terminal/execute` and `/api/v1/health` require no auth
+so attackers can interact normally.
 
 ---
 
@@ -148,13 +190,37 @@ ssh admin@localhost -p 2222
 
 ```bash
 cp .env.example .env
+# Set ADMIN_API_KEY in .env before starting
 docker compose up --build -d
 ```
 
 | Service | Port | URL |
 |---|---|---|
-| FastAPI Backend | 8000 | http://localhost:8000 |
-| Streamlit Frontend | 8501 | http://localhost:8501 |
+| FastAPI Backend | 8000 | http://127.0.0.1:8000 |
+| Streamlit Frontend | 8501 | http://127.0.0.1:8501 |
+| SSH Honeypot | 2222 | ssh root@127.0.0.1 -p 2222 |
+
+> [!IMPORTANT]
+> All ports are bound to **127.0.0.1** by default — not exposed to the public internet.
+> Edit `docker-compose.yml` port bindings only if you need external access.
+
+### Environment Variables Reference
+
+All settings use sane defaults. Only `ADMIN_API_KEY` and `LM_STUDIO_BASE_URL` commonly need customization.
+See [`.env.example`](.env.example) for the full reference with inline documentation.
+
+| Variable | Default | Description |
+|---|---|---|
+| `LM_STUDIO_BASE_URL` | `http://localhost:1234/v1` | LM Studio OpenAI-compatible endpoint |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./data/honeypot.db` | SQLite connection string |
+| `ADMIN_API_KEY` | _(empty — auth disabled)_ | API key for admin endpoints |
+| `CORS_ORIGINS` | `http://localhost:8501` | Allowed CORS origins (comma-separated) |
+| `BACKEND_API_URL` | `http://localhost:8000/api/v1` | Frontend → backend URL |
+| `SSH_HOST` | `0.0.0.0` | SSH bind address |
+| `SSH_PORT` | `2222` | SSH listen port |
+| `SSH_MAX_CONNECTIONS` | `10` | Concurrent SSH connection limit |
+| `SSH_KEY_PATH` | `./data/ssh_host_key` | SSH host key file |
+| `SSH_ENABLED` | `False` | Auto-start SSH inside the FastAPI process |
 
 ### LM Studio with Docker
 
@@ -182,7 +248,7 @@ Data is stored in named Docker volumes — safe across `docker compose down` / r
 pytest -v
 ```
 
-Expected output: **82 passing tests** across 11 test suites.
+Expected output: **133 passing tests** across 15 test suites (2 pre-existing failures in `test_shell.py`).
 
 | Suite | Tests | Coverage |
 |---|---|---|
@@ -197,6 +263,15 @@ Expected output: **82 passing tests** across 11 test suites.
 | `test_cti.py` | 5 | CTI extractor, chain sequencer, scoring |
 | `test_ssh_server.py` | 10 | SSH server config & auth |
 | `test_integration_phase7.py` | 9 | Full E2E lifecycle |
+| `test_phase1_security.py` | 6 | API auth, credential redaction, host key perms, Docker config |
+| `test_phase2_session_persistence.py` | 5 | FS serialization, session restore, DB-backed reset |
+| `test_phase3_ssh_reliability.py` | 6 | SSH username capture, concurrent limits, slot release |
+| `test_phase4_regression.py` | 13 | Web/SSH command behaviour, schema guards, injection detection |
+
+> [!NOTE]
+> `test_cat_command` and `test_unknown_command_fallback` in `test_shell.py` are pre-existing failures:
+> - `test_cat_command` — test expects "No such file" for `/etc/shadow` but the honeypot correctly returns "Permission denied" (the file exists with mode 0640)
+> - `test_unknown_command_fallback` — fails only when LM Studio is running (LLM answers instead of returning the canned message)
 
 ---
 

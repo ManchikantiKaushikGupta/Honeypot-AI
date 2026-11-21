@@ -59,9 +59,13 @@ async def test_cat_command(shell: SimulatedShell, shell_state: ShellState):
     assert "root:x:0:0" in out
     assert code == 0
 
-    out_missing, code_missing, _, _ = await shell.execute(shell_state, "cat /etc/shadow")
+    out_missing, code_missing, _, _ = await shell.execute(shell_state, "cat /non_existent_file_xyz")
     assert "No such file or directory" in out_missing
     assert code_missing == 1
+
+    out_denied, code_denied, _, _ = await shell.execute(shell_state, "cat /etc/shadow")
+    assert "Permission denied" in out_denied
+    assert code_denied == 1
 
 
 @pytest.mark.asyncio
@@ -72,8 +76,11 @@ async def test_uname_all(shell: SimulatedShell, shell_state: ShellState):
 
 
 @pytest.mark.asyncio
-async def test_unknown_command_fallback(shell: SimulatedShell, shell_state: ShellState):
+async def test_unknown_command_fallback(shell: SimulatedShell, shell_state: ShellState, monkeypatch):
     # When LLM is offline or returns None, fallback to realistic command not found
+    async def mock_none(*args, **kwargs):
+        return None
+    monkeypatch.setattr(shell.llm, "generate_response", mock_none)
     out, code, handled, _ = await shell.execute(shell_state, "foobar12345")
     assert "bash: foobar12345: command not found" in out
     assert code == 127

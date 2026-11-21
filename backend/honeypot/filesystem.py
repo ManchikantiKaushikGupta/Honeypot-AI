@@ -1,5 +1,6 @@
-from typing import Dict, Optional, List
+from typing import Dict, Optional, List, Any
 import copy
+import json
 from datetime import datetime
 
 
@@ -29,6 +30,35 @@ class FSNode:
         size = len(self.content) if not self.is_directory else 4096
         return f"{prefix}{self.permissions} 1 {self.owner} {self.group} {size:>6} {self.modified_at} {self.name}"
 
+    def to_dict(self) -> Dict[str, Any]:
+        """Serializes FSNode to dictionary."""
+        return {
+            "name": self.name,
+            "is_directory": self.is_directory,
+            "content": self.content,
+            "owner": self.owner,
+            "group": self.group,
+            "permissions": self.permissions,
+            "modified_at": self.modified_at,
+            "children": {k: v.to_dict() for k, v in self.children.items()}
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "FSNode":
+        """Deserializes FSNode from dictionary."""
+        node = cls(
+            name=data["name"],
+            is_directory=data.get("is_directory", False),
+            content=data.get("content", ""),
+            owner=data.get("owner", "root"),
+            group=data.get("group", "root"),
+            permissions=data.get("permissions", "rw-r--r--"),
+            modified_at=data.get("modified_at")
+        )
+        for child_name, child_data in data.get("children", {}).items():
+            node.children[child_name] = cls.from_dict(child_data)
+        return node
+
 
 class VirtualFileSystem:
     """
@@ -39,6 +69,34 @@ class VirtualFileSystem:
         self.default_user = default_user
         self.root = FSNode("", is_directory=True, owner="root", group="root")
         self._initialize_default_tree()
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Serializes VirtualFileSystem to a dictionary."""
+        return {
+            "default_user": self.default_user,
+            "root": self.root.to_dict()
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "VirtualFileSystem":
+        """Deserializes VirtualFileSystem from a dictionary."""
+        fs = cls.__new__(cls)
+        fs.default_user = data.get("default_user", "admin")
+        if "root" in data and isinstance(data["root"], dict):
+            fs.root = FSNode.from_dict(data["root"])
+        else:
+            fs.root = FSNode("", is_directory=True, owner="root", group="root")
+            fs._initialize_default_tree()
+        return fs
+
+    def to_json(self) -> str:
+        """Serializes VirtualFileSystem to a JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> "VirtualFileSystem":
+        """Deserializes VirtualFileSystem from a JSON string."""
+        return cls.from_dict(json.loads(json_str))
 
     def _initialize_default_tree(self):
         """Construct realistic default Linux directories and honey files."""
@@ -62,6 +120,17 @@ class VirtualFileSystem:
             owner="root",
             group="root",
             permissions="rw-r--r--"
+        )
+        self.write_file(
+            "/etc/shadow",
+            (
+                "root:$6$rounds=4096$salt$encryptedrootpass:19700:0:99999:7:::\n"
+                "daemon:*:19700:0:99999:7:::\n"
+                f"{self.default_user}:$6$rounds=4096$salt$encrypteduserpass:19700:0:99999:7:::\n"
+            ),
+            owner="root",
+            group="shadow",
+            permissions="rw-r-----"
         )
         self.write_file(
             "/etc/hostname",
