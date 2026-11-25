@@ -21,6 +21,11 @@ ENV/
 *.sqlite3
 honeypot.db
 data/
+!data/
+data/*
+!data/rag_evaluation.json
+!data/honeypot_evaluation.json
+!data/phase4_evaluation.json
 
 # Testing & coverage
 .pytest_cache/

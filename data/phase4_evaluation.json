@@ -1,0 +1,42 @@
+{
+  "protocol": "phase4-scripted-v2",
+  "scenario_count": 3,
+  "commands_per_scenario": [
+    5,
+    4,
+    4
+  ],
+  "arms": {
+    "baseline": {
+      "within_arm_replay_consistency": 1.0,
+      "retrieval_relevance": 0.0,
+      "scripted_decoy_contact_rate": 0.0,
+      "mean_command_response_latency_ms": 1.3122769305482507,
+      "output_agreement_with_baseline": 1.0
+    },
+    "rag": {
+      "within_arm_replay_consistency": 1.0,
+      "retrieval_relevance": 0.24189230769230768,
+      "scripted_decoy_contact_rate": 0.0,
+      "mean_command_response_latency_ms": 2.4726538417431025,
+      "output_agreement_with_baseline": 1.0
+    },
+    "rag_deception": {
+      "within_arm_replay_consistency": 1.0,
+      "retrieval_relevance": 0.24189230769230768,
+      "scripted_decoy_contact_rate": 1.0,
+      "mean_command_response_latency_ms": 2.502176919593834,
+      "output_agreement_with_baseline": 0.8461538461538461
+    }
+  },
+  "cross_session_memory_check": {
+    "source_session": "session-a",
+    "query_session": "session-b",
+    "historical_record_retrieved": true,
+    "context_contains_historical_evidence": true,
+    "context_is_marked_reference_only": true,
+    "retrieved_count": 1,
+    "interpretation": "Retrieval plumbing only; this does not measure improved generated responses or attacker engagement."
+  },
+  "interpretation": "Scripted local simulation with a fixed fallback LLM. Decoy contact is caused by explicit path probes. No live attacker engagement or detection claim is made."
+}

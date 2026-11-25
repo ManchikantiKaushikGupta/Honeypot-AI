@@ -29,6 +29,10 @@ class CommandRequest(BaseModel):
     session_id: Optional[str] = Field(None, description="Unique session identifier for the terminal connection")
 
 
+class LLMModelSelectionRequest(BaseModel):
+    model: str = Field(..., description="LM Studio model key to load and use for shell responses")
+
+
 class TerminalResponse(BaseModel):
     session_id: str
     command: str

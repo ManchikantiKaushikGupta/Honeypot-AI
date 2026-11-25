@@ -62,6 +62,17 @@ class LongTermMemory:
         )
         logger.debug(f"Stored curated knowledge [{doc_id}]: {sanitized_meta.get('category', 'general')}")
 
+    def find_by_metadata(self, key: str, value: Any) -> Optional[Dict[str, Any]]:
+        """Find a curated record by an exact metadata value (used for deduplication)."""
+        try:
+            res = self.collection.get(where={key: value}, limit=1, include=["documents", "metadatas"])
+            if res and res.get("ids"):
+                return {"id": res["ids"][0], "document": res["documents"][0],
+                        "metadata": (res.get("metadatas") or [{}])[0]}
+        except Exception:
+            logger.warning("Chroma metadata lookup failed", exc_info=True)
+        return None
+
     def get_knowledge(self, doc_id: str) -> Optional[Dict[str, Any]]:
         """Retrieves a single knowledge record by ID."""
         res = self.collection.get(ids=[doc_id], include=["documents", "metadatas"])

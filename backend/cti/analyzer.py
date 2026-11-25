@@ -7,6 +7,7 @@ and kill-chain sequences into structured Cyber Threat Intelligence reports.
 from __future__ import annotations
 
 import logging
+import hashlib
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 
@@ -314,30 +315,54 @@ class SessionCTIAnalyzer:
             session_id, [technique.to_dict() for technique in report.techniques]
         )
 
-        # Ingest into ChromaDB long-term memory if threat is noteworthy
-        doc_id = f"CTI-{session_id}"
-        document_text = (
-            f"Attacker session {session_id} threat level {report.threat_level}. "
-            f"Progression: {report.attack_progression}. "
-            f"Observed tactics: {', '.join(report.tactics_observed)}. "
-            f"Key indicators: {', '.join(i['value'] for i in report.indicators[:5])}. "
-            f"Summary: {report.narrative_summary}"
-        )
-        metadata = {
-            "category": "Historical Attack Session",
-            "threat_level": report.threat_level,
-            "threat_score": report.threat_score,
-            "session_id": session_id,
-            "source": "cti_session_curator",
-            "progression": report.attack_progression
-        }
-
-        try:
-            long_term_memory.add_knowledge(doc_id=doc_id, document=document_text, metadata=metadata)
-            logger.info(f"Persisted curated CTI record {doc_id} into ChromaDB long-term memory.")
-        except Exception:
-            logger.warning("Optional CTI memory enrichment is unavailable; SQLite report persistence succeeded.", exc_info=True)
-        return report.to_dict()
+        # Keep only evidence-backed session patterns; never embed individual commands.
+        safe_iocs = [i for i in report.indicators if not i.get("is_inferred")
+                     and str(i.get("validation_status", "")).startswith("valid")
+                     and float(i.get("confidence", 0.0)) >= 0.8]
+        validated_techniques = [t for t in report.techniques
+                                if t.mapping_source == "pattern_match" and t.confidence >= 0.6
+                                and t.evidence_commands]
+        meaningful = bool(validated_techniques or safe_iocs) and report.total_commands >= 2
+        if meaningful:
+            # Analyze the persisted command rows and retain a bounded stage-level sequence.
+            command_rows = await SQLiteRepository.get_session_commands(session_id, limit=200)
+            categories = list(dict.fromkeys(c.get("attack_category") for c in command_rows
+                                            if c.get("attack_category") not in (None, "unknown")))
+            techniques_text = ", ".join(dict.fromkeys(t.technique_id for t in validated_techniques if t.technique_id))
+            ioc_text = ", ".join(dict.fromkeys(f"{i.get('type')}:{i.get('value')}" for i in safe_iocs[:8]))
+            stage_sequence = list(dict.fromkeys(
+                stage.get("category", "unknown") for stage in (report.attack_chain or {}).get("stages", [])
+                if stage.get("category") not in (None, "unknown")
+            ))
+            document_text = (
+                f"Observed attack behavior: {report.attack_progression}. "
+                f"Observed behavior sequence: {' -> '.join(stage_sequence) or ' -> '.join(categories) or 'unclassified suspicious activity'}. "
+                f"Observed techniques: {techniques_text or 'none confidently mapped'}. "
+                f"Validated directly observed indicators: {ioc_text or 'none'}."
+            )[:1800]
+            fingerprint = hashlib.sha256(document_text.lower().encode("utf-8")).hexdigest()[:24]
+            doc_id = f"CTI-{fingerprint}"
+            prior = long_term_memory.find_by_metadata("fingerprint", fingerprint)
+            source_sessions = str(prior.get("metadata", {}).get("source_sessions", "")) if prior else ""
+            sessions = sorted(set(filter(None, source_sessions.split(",") + [session_id])))
+            metadata = {
+                "category": "Historical Attack Pattern", "threat_level": report.threat_level,
+                "threat_score": report.threat_score, "session_id": session_id,
+                "source_sessions": ",".join(sessions), "source": "cti_session_curator",
+                "progression": report.attack_progression, "fingerprint": fingerprint,
+                "curation_status": "validated", "evidence_count": len(validated_techniques) + len(safe_iocs),
+            }
+            try:
+                long_term_memory.add_knowledge(doc_id=doc_id, document=document_text, metadata=metadata)
+                logger.info("Persisted validated historical pattern %s", doc_id)
+                report_dict = report.to_dict()
+                report_dict["knowledge_curated"] = True
+                return report_dict
+            except Exception:
+                logger.warning("Optional CTI memory enrichment unavailable; SQLite persistence succeeded.", exc_info=True)
+        report_dict = report.to_dict()
+        report_dict["knowledge_curated"] = False
+        return report_dict
 
 
 # Global instance

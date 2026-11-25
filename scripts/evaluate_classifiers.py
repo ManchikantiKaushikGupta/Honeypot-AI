@@ -18,7 +18,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sklearn.metrics import classification_report, confusion_matrix, precision_recall_fscore_support
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, precision_recall_fscore_support
 
 from backend.classification.classifier import RuleBasedClassifier
 from backend.classification.ml_classifier import MLClassifier
@@ -49,6 +49,7 @@ def evaluate_model(name: str, clf_predict_fn, dataset, all_labels):
 
     return {
         "name": name,
+        "accuracy": float(accuracy_score(y_true, y_pred)),
         "precision_macro": float(prec_macro),
         "recall_macro": float(rec_macro),
         "f1_macro": float(f1_macro),

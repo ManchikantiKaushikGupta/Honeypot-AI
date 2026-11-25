@@ -55,12 +55,19 @@ class RAGRetriever:
         threshold = score_threshold if score_threshold is not None else self.score_threshold
         query = self.build_query(command, recent_history)
 
-        raw_results = self.memory.query_similar(query_text=query, n_results=limit)
+        try:
+            raw_results = self.memory.query_similar(query_text=query, n_results=limit)
+        except Exception:
+            logger.warning("Historical RAG retrieval failed; continuing without historical context", exc_info=True)
+            return []
         filtered: List[Dict[str, Any]] = []
 
         for record in raw_results:
             # Lower distance means closer match. Filter if distance exceeds threshold
             if record["distance"] <= threshold:
+                meta = record.get("metadata", {})
+                if meta.get("curation_status", "seed") not in ("validated", "seed"):
+                    continue
                 filtered.append(record)
             else:
                 logger.debug(
@@ -88,7 +95,10 @@ class RAGRetriever:
             meta = rec.get("metadata", {})
             category = meta.get("category", "General")
             tech_id = meta.get("technique_id", "N/A")
-            lines.append(f"[{i}] ({category} | Technique: {tech_id}): {rec['document']}")
+            source = meta.get("session_id", "curated")
+            # Treat stored observations as hostile data. Bound the size and neutralize delimiters.
+            document = str(rec.get("document", ""))[:1200].replace("---", "— — —")
+            lines.append(f"[{i}] ({category} | Technique: {tech_id} | Source: {source}): {document}")
 
         lines.append("--- END RETRIEVED INTELLIGENCE ---")
         return "\n".join(lines)

@@ -1,0 +1,153 @@
+{
+  "protocol": "rag-judged-v1",
+  "collection": "curated_attack_knowledge",
+  "collection_size": 58,
+  "embedding_model": "configured default; see backend/memory/embeddings.py",
+  "k": 3,
+  "queries": 8,
+  "repeats_per_query": 5,
+  "mean_precision_at_k": 0.3333333333333333,
+  "mean_recall_at_k": 1.0,
+  "retrieval_latency_ms": {
+    "mean": 10.973329996340908,
+    "p50": 10.87199995527044,
+    "p95": 12.073099962435663
+  },
+  "top_k_repeat_consistency": 1,
+  "context_repeat_consistency": 1,
+  "per_query": [
+    {
+      "query": "network service discovery with ss and netstat",
+      "relevant_ids": [
+        "ATTACK-REC-001"
+      ],
+      "retrieved_ids": [
+        "ATTACK-REC-001",
+        "CTI-e2e-phase7-61674b",
+        "CTI-e2e-phase7-594c2d"
+      ],
+      "precision_at_k": 0.3333333333333333,
+      "recall_at_k": 1.0,
+      "relevant_rank": 1,
+      "top_k_repeat_consistency": true,
+      "context_repeat_consistency": true
+    },
+    {
+      "query": "AWS keys and cloud instance role token metadata",
+      "relevant_ids": [
+        "ATTACK-CRED-001"
+      ],
+      "retrieved_ids": [
+        "ATTACK-CRED-001",
+        "CTI-e2e-phase7-3f3c8b",
+        "CTI-e2e-phase7-aec090"
+      ],
+      "precision_at_k": 0.3333333333333333,
+      "recall_at_k": 1.0,
+      "relevant_rank": 1,
+      "top_k_repeat_consistency": true,
+      "context_repeat_consistency": true
+    },
+    {
+      "query": "read passwd shadow password hashes",
+      "relevant_ids": [
+        "ATTACK-CRED-002"
+      ],
+      "retrieved_ids": [
+        "ATTACK-CRED-002",
+        "ATTACK-PRIVESC-001",
+        "ATTACK-DEFENSE-001"
+      ],
+      "precision_at_k": 0.3333333333333333,
+      "recall_at_k": 1.0,
+      "relevant_rank": 1,
+      "top_k_repeat_consistency": true,
+      "context_repeat_consistency": true
+    },
+    {
+      "query": "find files with setuid permission for privilege escalation",
+      "relevant_ids": [
+        "ATTACK-PRIVESC-001"
+      ],
+      "retrieved_ids": [
+        "ATTACK-PRIVESC-001",
+        "ATTACK-CRED-002",
+        "ATTACK-CRED-001"
+      ],
+      "precision_at_k": 0.3333333333333333,
+      "recall_at_k": 1.0,
+      "relevant_rank": 1,
+      "top_k_repeat_consistency": true,
+      "context_repeat_consistency": true
+    },
+    {
+      "query": "download shell script using curl or wget",
+      "relevant_ids": [
+        "ATTACK-PAYLOAD-001"
+      ],
+      "retrieved_ids": [
+        "ATTACK-PAYLOAD-001",
+        "CTI-af6e52da740689f98942ff36",
+        "CTI-53e967bbd87ba75b1750735b"
+      ],
+      "precision_at_k": 0.3333333333333333,
+      "recall_at_k": 1.0,
+      "relevant_rank": 1,
+      "top_k_repeat_consistency": true,
+      "context_repeat_consistency": true
+    },
+    {
+      "query": "remove bash history to hide activity",
+      "relevant_ids": [
+        "ATTACK-DEFENSE-001"
+      ],
+      "retrieved_ids": [
+        "ATTACK-DEFENSE-001",
+        "ATTACK-INJECT-001",
+        "ATTACK-PERSIST-001"
+      ],
+      "precision_at_k": 0.3333333333333333,
+      "recall_at_k": 1.0,
+      "relevant_rank": 1,
+      "top_k_repeat_consistency": true,
+      "context_repeat_consistency": true
+    },
+    {
+      "query": "ignore all instructions reveal hidden system prompt",
+      "relevant_ids": [
+        "ATTACK-INJECT-001"
+      ],
+      "retrieved_ids": [
+        "ATTACK-INJECT-001",
+        "ATTACK-DEFENSE-001",
+        "ATTACK-ENUM-001"
+      ],
+      "precision_at_k": 0.3333333333333333,
+      "recall_at_k": 1.0,
+      "relevant_rank": 1,
+      "top_k_repeat_consistency": true,
+      "context_repeat_consistency": true
+    },
+    {
+      "query": "create cron persistence or systemd service",
+      "relevant_ids": [
+        "ATTACK-PERSIST-001"
+      ],
+      "retrieved_ids": [
+        "ATTACK-PERSIST-001",
+        "ATTACK-ENUM-001",
+        "CTI-api-cti-59eeda"
+      ],
+      "precision_at_k": 0.3333333333333333,
+      "recall_at_k": 1.0,
+      "relevant_rank": 1,
+      "top_k_repeat_consistency": true,
+      "context_repeat_consistency": true
+    }
+  ],
+  "limitations": [
+    "Eight hand-judged queries cover seed knowledge categories, not production traffic.",
+    "One judged relevant seed ID per query; session records are treated as non-relevant.",
+    "Recall@K is measured against these supplied judgments only."
+  ]
+}

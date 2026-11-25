@@ -115,3 +115,18 @@ class MitreEvidenceRecord(Base):
 
     session = relationship("SessionRecord")
 
+
+class DeceptionEventRecord(Base):
+    """Auditable deception trigger and follow-up observations."""
+    __tablename__ = "deception_events"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    session_id = Column(String(64), ForeignKey("sessions.session_id"), nullable=False, index=True)
+    strategy = Column(String(64), nullable=False)
+    trigger_command = Column(Text, nullable=False)
+    decoy_path = Column(String(512), nullable=False)
+    interaction_command = Column(Text, nullable=True)
+    interaction_commands_json = Column(Text, default="[]")
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    interacted_at = Column(DateTime, nullable=True)
+

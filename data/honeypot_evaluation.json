@@ -1,0 +1,87 @@
+{
+  "protocol": "honeypot-local-v1",
+  "command_simulation": {
+    "cases": 6,
+    "expected_output_passes": 6,
+    "accuracy": 1,
+    "per_case": [
+      {
+        "command": "whoami",
+        "pass": true
+      },
+      {
+        "command": "pwd",
+        "pass": true
+      },
+      {
+        "command": "id",
+        "pass": true
+      },
+      {
+        "command": "ls /",
+        "pass": true
+      },
+      {
+        "command": "uname -a",
+        "pass": true
+      },
+      {
+        "command": "cat /etc/os-release",
+        "pass": true
+      }
+    ]
+  },
+  "filesystem_consistency": {
+    "cwd_after_cd": true,
+    "file_survives_state_serialization": true
+  },
+  "session_persistence": {
+    "serialized_state_restored": true
+  },
+  "web_ssh_behavioral_parity": {
+    "same_simulator_results": 5,
+    "cases": 5,
+    "rate": 1,
+    "scope": "in-process adapter parity; no external SSH client/network handshake"
+  },
+  "concurrent_session_isolation": {
+    "sessions": 20,
+    "pass": true
+  },
+  "malformed_commands": {
+    "cases": [
+      {
+        "command": "",
+        "handled_without_exception": true
+      },
+      {
+        "command": ";;",
+        "handled_without_exception": true
+      },
+      {
+        "command": "cat ../../.env",
+        "handled_without_exception": true
+      },
+      {
+        "command": "$(whoami)",
+        "handled_without_exception": true
+      },
+      {
+        "command": "echo $(whoami)",
+        "handled_without_exception": true
+      },
+      {
+        "command": "ls --%%%",
+        "handled_without_exception": true
+      }
+    ],
+    "all_contained": true
+  },
+  "response_latency_ms": {
+    "single_command_cases_mean": 0.7882000063546002,
+    "whoami_n": 100,
+    "whoami_mean": 0.1035179989412427,
+    "whoami_p50": 0.09215000318363309,
+    "whoami_p95": 0.17410004511475563
+  }
+}

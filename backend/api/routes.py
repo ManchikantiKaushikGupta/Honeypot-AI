@@ -2,9 +2,10 @@ from fastapi import APIRouter, HTTPException, Depends
 from datetime import datetime, timezone
 from typing import List, Dict, Any
 from fastapi import Query
+import httpx
 
 from backend.api.schemas import (
-    CommandRequest, TerminalResponse, SessionInfo, HealthResponse,
+    CommandRequest, LLMModelSelectionRequest, TerminalResponse, SessionInfo, HealthResponse,
     SecurityCheckResult, ClassificationResult,
     KnowledgeItemRequest, KnowledgeItemResponse, RetrieveRequest, RetrieveResponse, RetrieveMatch,
     ClassifyRequest, CategoryInfo, CategoryDistributionItem, MethodDistributionItem,
@@ -22,9 +23,96 @@ from backend.cti.analyzer import session_cti_analyzer
 from backend.cti.extractor import indicator_extractor
 from backend.cti.progression_analyzer import progression_analyzer
 from backend.cti.mitre_mapper import mitre_mapper
+from backend.honeypot.deception import deception_engine
 from backend.api.auth import verify_admin_key
 
 router = APIRouter()
+
+
+def _lm_studio_management_url(path: str) -> str:
+    """Build a native LM Studio REST URL from the OpenAI-compatible base URL."""
+    base_url = settings.lm_studio_base_url.rstrip("/")
+    if base_url.endswith("/v1"):
+        base_url = base_url[:-3]
+    return f"{base_url}/api/v1/{path.lstrip('/')}"
+
+
+def _lm_studio_headers() -> Dict[str, str]:
+    return {"Authorization": f"Bearer {settings.lm_studio_api_key}"}
+
+
+async def _available_shell_models() -> List[Dict[str, Any]]:
+    """Return the supported local model choices for the terminal UI, if installed."""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.get(
+                _lm_studio_management_url("models"), headers=_lm_studio_headers()
+            )
+            response.raise_for_status()
+            catalog = response.json().get("models", [])
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail=f"Could not read the LM Studio model catalog: {exc}") from exc
+
+    choices = []
+    for model in catalog:
+        if model.get("type") != "llm":
+            continue
+        identity = f"{model.get('key', '')} {model.get('display_name', '')}".lower()
+        params = str(model.get("params_string") or "").lower()
+        if "qwen2.5" in identity and ("0.5b" in identity or params == "0.5b"):
+            choices.append({"id": model["key"], "label": "Qwen2.5 0.5B (lightweight)", "loaded_instances": model.get("loaded_instances", [])})
+        elif "qwen3.5" in identity and ("9b" in identity or params == "9b"):
+            choices.append({"id": model["key"], "label": "Qwen3.5 9B (higher quality)", "loaded_instances": model.get("loaded_instances", [])})
+        elif "qwen3" in identity and "qwen3.5" not in identity and ("14b" in identity or params == "14b"):
+            choices.append({"id": model["key"], "label": "Qwen3 14B (larger)", "loaded_instances": model.get("loaded_instances", [])})
+    return choices
+
+
+@router.get("/llm/models", dependencies=[Depends(verify_admin_key)])
+async def list_llm_models():
+    """List installed choices for the UI model switcher."""
+    models = await _available_shell_models()
+    active_model = next(
+        (
+            model["id"]
+            for model in models
+            if model["id"] == llm_client.model
+            or any(instance.get("id") == llm_client.model for instance in (model.get("loaded_instances") or []))
+        ),
+        llm_client.model,
+    )
+    return {"models": models, "active_model": active_model}
+
+
+@router.post("/llm/model", dependencies=[Depends(verify_admin_key)])
+async def select_llm_model(req: LLMModelSelectionRequest):
+    """Load a supported local model in LM Studio and use it for future shell fallbacks."""
+    models = await _available_shell_models()
+    selected = next((model for model in models if model["id"] == req.model), None)
+    if selected is None:
+        raise HTTPException(status_code=400, detail="Choose an installed Qwen2.5 0.5B, Qwen3.5 9B, or Qwen3 14B model.")
+
+    instances = selected.get("loaded_instances") or []
+    if instances:
+        instance_id = instances[0].get("id", selected["id"])
+    else:
+        try:
+            async with httpx.AsyncClient(timeout=180.0) as client:
+                response = await client.post(
+                    _lm_studio_management_url("models/load"),
+                    headers={**_lm_studio_headers(), "Content-Type": "application/json"},
+                    json={"model": selected["id"]},
+                )
+                response.raise_for_status()
+                instance_id = response.json().get("instance_id", selected["id"])
+        except httpx.HTTPStatusError as exc:
+            detail = exc.response.text[:500] or "LM Studio could not load the selected model."
+            raise HTTPException(status_code=502, detail=detail) from exc
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(status_code=502, detail=f"Could not load the selected model in LM Studio: {exc}") from exc
+
+    llm_client.model = instance_id
+    return {"active_model": instance_id, "label": selected["label"]}
 
 
 @router.post("/terminal/execute", response_model=TerminalResponse)
@@ -39,6 +127,12 @@ async def execute_command(req: CommandRequest):
 
     session = await session_manager.get_or_create_session(req.session_id)
     output, exit_code, handled_by, security_meta = await session_manager.shell.execute(session, req.command)
+    await deception_engine.record_interaction(session, req.command, SQLiteRepository)
+    selected_strategy = deception_engine.observe(session, req.command, SQLiteRepository)
+    if selected_strategy:
+        await SQLiteRepository.record_deception_trigger(
+            session.session_id, selected_strategy["strategy"], selected_strategy["trigger"], selected_strategy["decoy_path"]
+        )
 
     # Extract classification from security_meta (set by shell.execute Phase 5)
     classification = security_meta.pop("classification", None)
@@ -101,6 +195,22 @@ async def reset_session(session_id: str):
     return {"status": "reset", "session_id": session_id}
 
 
+@router.post("/sessions/{session_id}/complete", dependencies=[Depends(verify_admin_key)])
+async def complete_session(session_id: str):
+    """Explicitly finalize and curate a completed attack session."""
+    report = await session_cti_analyzer.curate_session_intelligence(session_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail=f"No activity found for session {session_id}")
+    return {"status": "curated", "session_id": session_id,
+            "knowledge_records": 1 if report.get("knowledge_curated") else 0,
+            "knowledge_curated": report.get("knowledge_curated", False)}
+
+
+@router.get("/deception/analytics", dependencies=[Depends(verify_admin_key)])
+async def deception_analytics():
+    return await SQLiteRepository.get_deception_analytics()
+
+
 @router.get("/health", response_model=HealthResponse)
 async def health_check():
     """System health check and LM Studio connectivity status."""
@@ -110,7 +220,7 @@ async def health_check():
         status="healthy",
         timestamp=datetime.now(timezone.utc).isoformat(),
         llm_connected=is_llm_connected,
-        llm_model=settings.lm_studio_model,
+        llm_model=llm_client.model,
         active_sessions=session_manager.count(),
         long_term_memory_records=mem_count
     )

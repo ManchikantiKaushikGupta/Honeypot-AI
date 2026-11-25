@@ -48,6 +48,7 @@ class SessionManager:
                 # Restore command history from SQLite
                 cmds = await SQLiteRepository.get_session_commands(session_id, limit=100)
                 state.history = [{"command": c["command"], "output": c["response"]} for c in cmds]
+                state.deception_events = await SQLiteRepository.get_session_deception_events(session_id)
 
                 self._sessions[session_id] = state
                 self._session_created_at[session_id] = db_session.get("created_at") or datetime.now(timezone.utc).isoformat()

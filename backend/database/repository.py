@@ -4,7 +4,7 @@ from typing import Optional, List, Dict, Any
 from datetime import datetime, timezone
 import json
 
-from backend.database.models import SessionRecord, CommandRecord, ProgressionRecord, IOCRecord, MitreEvidenceRecord
+from backend.database.models import SessionRecord, CommandRecord, ProgressionRecord, IOCRecord, MitreEvidenceRecord, DeceptionEventRecord
 from backend.database.connection import AsyncSessionLocal
 
 
@@ -17,6 +17,60 @@ def _loads_safe(raw: Optional[str], default: Any) -> Any:
 
 class SQLiteRepository:
     """Async repository for short-term session and command persistence."""
+
+    @staticmethod
+    async def record_deception_trigger(session_id: str, strategy: str, trigger: str, path: str) -> None:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(select(DeceptionEventRecord).where(
+                DeceptionEventRecord.session_id == session_id,
+                DeceptionEventRecord.strategy == strategy,
+                DeceptionEventRecord.decoy_path == path,
+            ))
+            if not result.scalars().first():
+                db.add(DeceptionEventRecord(session_id=session_id, strategy=strategy,
+                    trigger_command=trigger, decoy_path=path))
+                await db.commit()
+
+    @staticmethod
+    async def record_deception_interaction(session_id: str, strategy: str, trigger: str, path: str, command: str) -> None:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(select(DeceptionEventRecord).where(
+                DeceptionEventRecord.session_id == session_id,
+                DeceptionEventRecord.strategy == strategy,
+                DeceptionEventRecord.decoy_path == path,
+            ))
+            event = result.scalars().first()
+            if event:
+                event.interaction_command = command
+                event.interacted_at = datetime.now(timezone.utc)
+                commands = _loads_safe(event.interaction_commands_json, [])
+                if command not in commands:
+                    commands.append(command)
+                event.interaction_commands_json = json.dumps(commands)
+            else:
+                db.add(DeceptionEventRecord(session_id=session_id, strategy=strategy,
+                    trigger_command=trigger, decoy_path=path, interaction_command=command,
+                    interaction_commands_json=json.dumps([command]), interacted_at=datetime.now(timezone.utc)))
+            await db.commit()
+
+    @staticmethod
+    async def get_deception_analytics() -> List[Dict[str, Any]]:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(select(DeceptionEventRecord).order_by(DeceptionEventRecord.created_at.desc()))
+            rows = result.scalars().all()
+            return [{"session_id": r.session_id, "strategy": r.strategy, "trigger_command": r.trigger_command,
+                     "decoy_path": r.decoy_path, "interaction_command": r.interaction_command,
+                     "subsequent_commands": _loads_safe(r.interaction_commands_json, []),
+                     "interacted": r.interacted_at is not None,
+                     "decoy_response_seconds": max(0, int(((r.interacted_at or datetime.now(timezone.utc)) - r.created_at.replace(tzinfo=timezone.utc)).total_seconds())) if r.created_at else 0}
+                    for r in rows]
+
+    @staticmethod
+    async def get_session_deception_events(session_id: str) -> List[Dict[str, str]]:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(select(DeceptionEventRecord).where(DeceptionEventRecord.session_id == session_id))
+            return [{"strategy": r.strategy, "trigger": r.trigger_command, "decoy_path": r.decoy_path}
+                    for r in result.scalars().all()]
 
     @staticmethod
     async def get_or_create_session(

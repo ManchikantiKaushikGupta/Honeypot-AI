@@ -245,6 +245,19 @@ def api_post(endpoint: str, data: dict, timeout: float = 15.0) -> Any:
     return None
 
 
+def api_post_detailed(endpoint: str, data: dict, timeout: float = 15.0) -> tuple[bool, Any]:
+    """POST helper that preserves backend error details for settings actions."""
+    try:
+        resp = httpx.post(f"{API_BASE_URL}{endpoint}", json=data, headers=_get_headers(), timeout=timeout)
+        try:
+            payload = resp.json()
+        except ValueError:
+            payload = {"detail": resp.text}
+        return resp.status_code == 200, payload
+    except Exception as exc:
+        return False, {"detail": str(exc)}
+
+
 # Session State Initialization
 if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())[:8]
@@ -272,6 +285,37 @@ with st.sidebar:
         st.info(f"💾 ChromaDB Knowledge: {health.get('long_term_memory_records', 0)} records")
     else:
         st.error("● Backend: Unreachable (Start FastAPI on port 8000)")
+
+    st.divider()
+    model_data = api_get("/llm/models")
+    available_models = (model_data or {}).get("models", [])
+    if available_models:
+        model_ids = [model["id"] for model in available_models]
+        active_model = (model_data or {}).get("active_model")
+        selected_index = model_ids.index(active_model) if active_model in model_ids else 0
+        selected_model = st.selectbox(
+            "Shell response model",
+            model_ids,
+            index=selected_index,
+            format_func=lambda model_id: next(
+                (item["label"] for item in available_models if item["id"] == model_id), model_id
+            ),
+            help="Switch the local model used for commands handled by the language model.",
+            key="shell_response_model",
+        )
+        if st.button("Load and use model", use_container_width=True, disabled=selected_model == active_model):
+            with st.spinner("Loading model in LM Studio…"):
+                switched, result = api_post_detailed(
+                    "/llm/model", {"model": selected_model}, timeout=180.0
+                )
+            if switched:
+                st.success(f"Using {result.get('label', selected_model)}")
+                st.rerun()
+            else:
+                st.error((result or {}).get("detail", "Could not switch the LM Studio model."))
+        st.caption("Changing models can take a few moments. The selection lasts until the backend restarts.")
+    else:
+        st.caption("Model switcher unavailable. Check that LM Studio's local server is running.")
 
     st.divider()
     st.markdown(f"**Current Session:** `{st.session_state.session_id}`")
@@ -699,10 +743,10 @@ with tab_cti:
         with btn_gen:
             gen_report = st.button("📄 Generate CTI Report", use_container_width=True)
         with btn_curate:
-            curate_now = st.button("🧠 Curate to Long-Term Memory (ChromaDB)", use_container_width=True)
+            curate_now = st.button("🧠 Complete Session & Curate Knowledge", use_container_width=True)
 
         if curate_now and c_sid:
-            cur_res = api_post(f"/cti/session/{c_sid}/curate", {})
+            cur_res = api_post(f"/sessions/{c_sid}/complete", {})
             if cur_res:
                 st.success(f"Successfully curated intelligence from session {c_sid} into ChromaDB long-term memory!")
                 st.rerun()
@@ -757,3 +801,13 @@ with tab_cti:
         )
     else:
         st.info("ChromaDB long-term memory is currently empty.")
+
+    st.markdown("### Adaptive Deception Observations")
+    deception_data = api_get("/deception/analytics") or []
+    if deception_data:
+        decoy_df = pd.DataFrame(deception_data)
+        st.metric("Observed decoy interaction rate", f"{decoy_df['interacted'].mean() * 100:.1f}%")
+        st.caption("An interaction is an observed follow-up command; it does not prove the attacker was deceived.")
+        st.dataframe(decoy_df, use_container_width=True, hide_index=True)
+    else:
+        st.info("No adaptive deception strategies have been recorded.")

@@ -21,6 +21,7 @@ class ShellState:
         self.cwd = home_dir
         self.fs = VirtualFileSystem(default_user=user)
         self.history: List[Dict[str, str]] = []
+        self.deception_events: List[Dict[str, str]] = []
 
     def get_prompt(self) -> str:
         short_cwd = self.cwd
@@ -38,6 +39,7 @@ class ShellState:
             "home_dir": self.home_dir,
             "cwd": self.cwd,
             "history": self.history,
+            "deception_events": self.deception_events,
             "fs": self.fs.to_dict()
         }
 
@@ -52,6 +54,7 @@ class ShellState:
         )
         state.cwd = data.get("cwd", state.home_dir)
         state.history = data.get("history", [])
+        state.deception_events = data.get("deception_events", [])
         if "fs" in data and isinstance(data["fs"], dict):
             state.fs = VirtualFileSystem.from_dict(data["fs"])
         return state

@@ -60,6 +60,11 @@ async def init_db():
             if "fs_state" not in existing_sessions:
                 cursor.execute("ALTER TABLE sessions ADD COLUMN fs_state TEXT")
 
+            cursor.execute("PRAGMA table_info(deception_events)")
+            existing_deception = {row[1] for row in cursor.fetchall()}
+            if "interaction_commands_json" not in existing_deception:
+                cursor.execute("ALTER TABLE deception_events ADD COLUMN interaction_commands_json TEXT DEFAULT '[]'")
+
             cursor.execute("PRAGMA table_info(ioc_records)")
             existing_iocs = {row[1] for row in cursor.fetchall()}
             for col_name, col_type in [

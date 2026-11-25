@@ -396,6 +396,31 @@ The ensemble classifier combines two approaches:
 
 ---
 
+## System Evaluation
+
+The final local evaluation report includes classification metrics and confusion matrices, judged RAG relevance, honeypot behavior and latency, baseline/RAG/adaptive deception comparisons, security results, limitations, and measured-versus-expected distinctions.
+
+- [Technical evaluation report](docs/final_system_evaluation.md)
+- [Reproducible scenarios and test mapping](docs/evaluation_scenarios.md)
+- [Classifier metrics and predictions](datasets/evaluation_results.json)
+- [RAG evaluation](data/rag_evaluation.json)
+- [Honeypot evaluation](data/honeypot_evaluation.json)
+- [Self-evolution comparison](data/phase4_evaluation.json)
+
+Re-run the evaluation from the repository root:
+
+```powershell
+python scripts/evaluate_classifiers.py
+python scripts/evaluate_rag.py
+python scripts/evaluate_honeypot.py
+python scripts/evaluate_phase4.py
+python -m pytest -q
+```
+
+The classifier corpus is a small held-out synthetic split; RAG relevance uses eight manually judged queries. Compose syntax and Docker Engine 28.2.2 were verified. The frontend image built after separating UI dependencies. My backend build attempt downloaded large CUDA dependencies and failed with a disk I/O error, forcing the user to uninstall apps to recover space. I removed the frontend image/cache and compacted Docker's WSL data disk from 17.62 GB to 4.43 GB, returning about 13.23 GB to C:. Docker restarted successfully; the backend image/runtime remains unverified. Set a non-empty `ADMIN_API_KEY` before deployment; admin API authentication is bypassed when it is unset.
+
+---
+
 ## 📝 License
 
 MIT
