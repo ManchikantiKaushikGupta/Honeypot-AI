@@ -214,13 +214,13 @@ export function MonitoringView() {
       const enriched = liveBySignature.get(sig);
       const merged: LiveFeedEvent = enriched
         ? {
-            ...ev,
-            hasRag: enriched.hasRag,
-            securityFlags:
-              enriched.securityFlags.length > 0
-                ? enriched.securityFlags
-                : ev.securityFlags,
-          }
+          ...ev,
+          hasRag: enriched.hasRag,
+          securityFlags:
+            enriched.securityFlags.length > 0
+              ? enriched.securityFlags
+              : ev.securityFlags,
+        }
         : ev;
       out.push(merged);
       seen.add(sig);

@@ -156,15 +156,15 @@ export function SettingsDialog() {
                     connectionState === "offline"
                       ? "border-red-500/40 bg-red-500/10 text-red-400"
                       : connectionState === "checking"
-                      ? "border-border text-muted-foreground"
-                      : "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                        ? "border-border text-muted-foreground"
+                        : "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
                   }
                 >
                   {connectionState === "offline"
                     ? "Offline"
                     : connectionState === "checking"
-                    ? "Checking"
-                    : "Online"}
+                      ? "Checking"
+                      : "Online"}
                 </Badge>
               </div>
               <div className="flex items-center justify-between">
@@ -289,8 +289,8 @@ export function SettingsDialog() {
               <div
                 className={
                   switchFeedback.type === "success"
-                    ? "t-content-reveal flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300"
-                    : "t-content-reveal flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300"
+                      ? "t-content-reveal flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300"
+                      : "t-content-reveal flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300"
                 }
               >
                 {switchFeedback.type === "success" ? (

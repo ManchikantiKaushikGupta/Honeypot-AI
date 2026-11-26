@@ -46,27 +46,27 @@ export function AppHeader({ pathname = "/overview" }: { pathname?: string }) {
   const statusMeta =
     connectionState === "online"
       ? {
-          dot: "bg-emerald-500",
-          text: "Backend Online",
-          ring: "bg-white/[0.04] ring-1 ring-white/[0.06] text-foreground",
-        }
+        dot: "bg-emerald-500",
+        text: "Backend Online",
+        ring: "bg-white/[0.04] ring-1 ring-white/[0.06] text-foreground",
+      }
       : connectionState === "degraded"
-      ? {
+        ? {
           dot: "bg-amber-500",
           text: "LLM Fallback",
           ring: "bg-amber-500/10 ring-1 ring-amber-500/25 text-amber-300",
         }
-      : connectionState === "offline"
-      ? {
-          dot: "bg-red-500",
-          text: "Backend Offline",
-          ring: "bg-red-500/10 ring-1 ring-red-500/25 text-red-300",
-        }
-      : {
-          dot: "bg-neutral-400 animate-pulse",
-          text: "Checking API",
-          ring: "bg-white/[0.04] ring-1 ring-white/[0.06] text-muted-foreground",
-        };
+        : connectionState === "offline"
+          ? {
+            dot: "bg-red-500",
+            text: "Backend Offline",
+            ring: "bg-red-500/10 ring-1 ring-red-500/25 text-red-300",
+          }
+          : {
+            dot: "bg-neutral-400 animate-pulse",
+            text: "Checking API",
+            ring: "bg-white/[0.04] ring-1 ring-white/[0.06] text-muted-foreground",
+          };
 
   return (
     <header
@@ -132,9 +132,8 @@ export function AppHeader({ pathname = "/overview" }: { pathname?: string }) {
           </TooltipTrigger>
           <TooltipContent side="bottom">
             {health
-              ? `FastAPI healthy · LLM: ${
-                  health.llm_connected ? health.llm_model : "Offline (Fallback)"
-                }`
+              ? `FastAPI healthy · LLM: ${health.llm_connected ? health.llm_model : "Offline (Fallback)"
+              }`
               : "Click to inspect backend & LM Studio status"}
           </TooltipContent>
         </Tooltip>

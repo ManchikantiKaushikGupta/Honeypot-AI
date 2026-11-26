@@ -353,9 +353,8 @@ export function AnalyticsView() {
           <KpiCard
             title="Deception Decoys Triggered"
             value={deceptionEvents.length}
-            description={`${
-              deceptionEvents.filter((e) => e.interacted).length
-            } decoy interactions observed`}
+            description={`${deceptionEvents.filter((e) => e.interacted).length
+              } decoy interactions observed`}
             icon={Shield}
             accent="green"
             unavailable={backendOffline}

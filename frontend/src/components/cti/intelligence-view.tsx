@@ -694,7 +694,7 @@ export function IntelligenceView() {
                   {iocCategory === "all"
                     ? "All Categories"
                     : categories.find((c) => c.key === iocCategory)?.label ??
-                      iocCategory}
+                    iocCategory}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>

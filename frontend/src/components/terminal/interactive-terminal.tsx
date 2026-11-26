@@ -318,9 +318,8 @@ export function InteractiveTerminal({
           <div
             ref={scrollRef}
             onClick={() => inputRef.current?.focus()}
-            className={`w-full overflow-y-auto rounded-xl bg-[#0c0c0e] p-4 font-mono text-xs leading-relaxed text-neutral-200 ring-1 ring-white/[0.05] ${
-              compact ? "h-[320px]" : "h-[430px]"
-            }`}
+            className={`w-full overflow-y-auto rounded-xl bg-[#0c0c0e] p-4 font-mono text-xs leading-relaxed text-neutral-200 ring-1 ring-white/[0.05] ${compact ? "h-[320px]" : "h-[430px]"
+              }`}
           >
             {entries.length === 0 ? (
               <div className="text-neutral-500">
