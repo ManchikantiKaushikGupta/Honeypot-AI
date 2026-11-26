@@ -13,7 +13,10 @@ class Settings(BaseSettings):
 
     # Security & API Authentication
     admin_api_key: Optional[str] = Field(default=None, alias="ADMIN_API_KEY")
-    cors_origins: str = Field(default="http://localhost:8501,http://127.0.0.1:8501", alias="CORS_ORIGINS")
+    cors_origins: str = Field(
+        default="http://localhost:8501,http://127.0.0.1:8501,http://localhost:3000,http://127.0.0.1:3000",
+        alias="CORS_ORIGINS",
+    )
 
     # SSH Service
     ssh_enabled: bool = Field(default=False, alias="SSH_ENABLED")

@@ -1,0 +1,8 @@
+# Next.js / Node
+/node_modules
+/.next/
+/out/
+/build
+.env*.local
+next-env.d.ts
+*.tsbuildinfo

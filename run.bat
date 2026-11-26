@@ -7,13 +7,15 @@ title Self-Evolving AI Honeypot
 :: ============================================================
 ::  Self-Evolving AI Honeypot - Launcher
 ::  Usage: run.bat [option]
-::    run.bat          -> interactive menu
-::    run.bat all      -> backend + frontend + ssh
-::    run.bat backend  -> FastAPI only
-::    run.bat frontend -> Streamlit only
-::    run.bat ssh      -> SSH honeypot only
-::    run.bat test     -> run pytest
-::    run.bat docker   -> docker compose up --build
+::    run.bat           -> interactive menu
+::    run.bat all       -> backend + Next.js frontend + ssh
+::    run.bat backend   -> FastAPI only (port 8000)
+::    run.bat frontend  -> Next.js SOC Dashboard only (port 3000)
+::    run.bat streamlit -> Legacy Streamlit UI only (port 8501)
+::    run.bat ssh       -> SSH honeypot only (port 2222)
+::    run.bat cli       -> Interactive Terminal CLI
+::    run.bat test      -> run pytest
+::    run.bat docker    -> docker compose up --build
 :: ============================================================
 
 cd /d "%~dp0"
@@ -35,26 +37,28 @@ echo %CYAN%%BOLD%  ==========================================%RESET%
 echo.
 
 :: ── Handle command-line argument ─────────────────────────────
-if /i "%~1"=="all"      goto :run_all
-if /i "%~1"=="backend"  goto :run_backend_only
-if /i "%~1"=="frontend" goto :run_frontend_only
-if /i "%~1"=="ssh"      goto :run_ssh_only
-if /i "%~1"=="cli"      goto :run_cli_only
-if /i "%~1"=="test"     goto :run_tests
-if /i "%~1"=="docker"   goto :run_docker
-if not "%~1"==""        goto :bad_arg
+if /i "%~1"=="all"       goto :run_all
+if /i "%~1"=="backend"   goto :run_backend_only
+if /i "%~1"=="frontend"  goto :run_frontend_only
+if /i "%~1"=="streamlit" goto :run_streamlit_only
+if /i "%~1"=="ssh"       goto :run_ssh_only
+if /i "%~1"=="cli"       goto :run_cli_only
+if /i "%~1"=="test"      goto :run_tests
+if /i "%~1"=="docker"    goto :run_docker
+if not "%~1"==""         goto :bad_arg
 
 :: ── Interactive menu ─────────────────────────────────────────
 :menu
 echo  %BOLD%Select an option:%RESET%
 echo.
-echo   %GREEN%[1]%RESET%  Start All  (Backend + Frontend + SSH honeypot)
+echo   %GREEN%[1]%RESET%  Start All  (Backend + Next.js SOC Dashboard + SSH honeypot)
 echo   %GREEN%[2]%RESET%  Start Backend only  (FastAPI - port 8000)
-echo   %GREEN%[3]%RESET%  Start Frontend only (Streamlit - port 8501)
+echo   %GREEN%[3]%RESET%  Start Frontend only (Next.js SOC Dashboard - port 3000)
 echo   %GREEN%[4]%RESET%  Start SSH Honeypot only (port 2222)
 echo   %GREEN%[5]%RESET%  Start Interactive Terminal CLI (no browser)
 echo   %GREEN%[6]%RESET%  Run Tests  (pytest -v)
 echo   %GREEN%[7]%RESET%  Docker Compose (build + up)
+echo   %GREEN%[8]%RESET%  Start Legacy Streamlit UI (port 8501)
 echo   %GREEN%[Q]%RESET%  Quit
 echo.
 set /p "CHOICE=  Enter choice: "
@@ -66,6 +70,7 @@ if /i "%CHOICE%"=="4" goto :run_ssh_only
 if /i "%CHOICE%"=="5" goto :run_cli_only
 if /i "%CHOICE%"=="6" goto :run_tests
 if /i "%CHOICE%"=="7" goto :run_docker
+if /i "%CHOICE%"=="8" goto :run_streamlit_only
 if /i "%CHOICE%"=="q" goto :quit
 if /i "%CHOICE%"=="Q" goto :quit
 
@@ -76,10 +81,11 @@ goto :menu
 :: ────────────────────────────────────────────────────────────
 :run_all
 echo.
-echo %YELLOW%  Starting Backend, Frontend, and SSH Honeypot...%RESET%
+echo %YELLOW%  Starting Backend, Next.js SOC Dashboard, and SSH Honeypot...%RESET%
 echo  %BOLD%Press Ctrl+C in any window to stop that service.%RESET%
 echo.
 call :check_env
+call :check_frontend_env
 call :start_backend
 timeout /t 3 /nobreak >nul
 call :start_frontend
@@ -88,7 +94,7 @@ echo.
 echo %GREEN%  All services launched.%RESET%
 echo   Backend  : http://127.0.0.1:8000
 echo   API Docs : http://127.0.0.1:8000/docs
-echo   Dashboard: http://localhost:8501
+echo   Dashboard: http://localhost:3000
 echo   SSH      : ssh admin@localhost -p 2222
 echo.
 pause
@@ -105,10 +111,20 @@ goto :eof
 :: ────────────────────────────────────────────────────────────
 :run_frontend_only
 echo.
-echo %YELLOW%  Starting Streamlit Dashboard on port 8501...%RESET%
+echo %YELLOW%  Starting Next.js SOC Dashboard on port 3000...%RESET%
+echo  %BOLD%Make sure the backend is already running on port 8000!%RESET%
+echo.
+call :check_frontend_env
+call :start_frontend_wait
+goto :eof
+
+:: ────────────────────────────────────────────────────────────
+:run_streamlit_only
+echo.
+echo %YELLOW%  Starting Legacy Streamlit Dashboard on port 8501...%RESET%
 echo  %BOLD%Make sure the backend is already running!%RESET%
 echo.
-call :start_frontend_wait
+python -m streamlit run frontend/app.py
 goto :eof
 
 :: ────────────────────────────────────────────────────────────
@@ -185,6 +201,23 @@ if not exist ".env" (
 goto :eof
 
 :: ────────────────────────────────────────────────────────────
+:: Helper: check frontend .env.local and node_modules exist
+:check_frontend_env
+if not exist "frontend\.env.local" (
+    if exist "frontend\.env.example" (
+        echo %YELLOW%  frontend\.env.local not found - copying from frontend\.env.example%RESET%
+        copy /y "frontend\.env.example" "frontend\.env.local" >nul
+    )
+)
+if not exist "frontend\node_modules" (
+    echo %YELLOW%  frontend\node_modules not found - running npm install...%RESET%
+    pushd frontend
+    call npm install
+    popd
+)
+goto :eof
+
+:: ────────────────────────────────────────────────────────────
 :: Helper: start backend in a new window (non-blocking)
 :start_backend
 echo  [Backend ] Launching FastAPI in new window...
@@ -199,15 +232,16 @@ python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 goto :eof
 
 :: ────────────────────────────────────────────────────────────
-:: Helper: start frontend in a new window (non-blocking)
+:: Helper: start Next.js frontend in a new window (non-blocking)
 :start_frontend
-echo  [Frontend] Launching Streamlit in new window...
-start "Honeypot Dashboard (port 8501)" cmd /k "title Honeypot Dashboard && python -m streamlit run frontend/app.py"
+echo  [Frontend] Launching Next.js SOC Dashboard in new window...
+start "Honeypot SOC Dashboard (port 3000)" /D "%~dp0frontend" cmd /k "title Honeypot SOC Dashboard && npm run dev"
 goto :eof
 
-:: Helper: start frontend in THIS window (blocking)
+:: Helper: start Next.js frontend in THIS window (blocking)
 :start_frontend_wait
-python -m streamlit run frontend/app.py
+cd /d "%~dp0frontend"
+npm run dev
 goto :eof
 
 :: ────────────────────────────────────────────────────────────
@@ -229,10 +263,12 @@ echo %RED%  Unknown argument: %~1%RESET%
 echo.
 echo  Usage:
 echo    run.bat              - interactive menu
-echo    run.bat all          - backend + frontend + ssh
+echo    run.bat all          - backend + Next.js frontend + ssh
 echo    run.bat backend      - FastAPI only
-echo    run.bat frontend     - Streamlit only
+echo    run.bat frontend     - Next.js SOC Dashboard only
+echo    run.bat streamlit    - Legacy Streamlit UI only
 echo    run.bat ssh          - SSH honeypot only
+echo    run.bat cli          - Interactive Terminal CLI
 echo    run.bat test         - pytest
 echo    run.bat docker       - docker compose up --build
 echo.
