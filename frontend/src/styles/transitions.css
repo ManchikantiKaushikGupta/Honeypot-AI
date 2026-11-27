@@ -171,25 +171,31 @@
   align-items: baseline;
   font-variant-numeric: tabular-nums;
 }
+
 .t-subtle-slot {
   position: relative;
   display: inline-block;
 }
+
 .t-subtle-new {
   display: inline-block;
 }
+
 .t-subtle-old {
   position: absolute;
   inset: 0;
   text-align: center;
   pointer-events: none;
 }
+
 .t-subtle-number.is-animating .t-subtle-new {
   animation: t-subtle-in var(--subtle-dur) var(--subtle-ease) both;
 }
+
 .t-subtle-number.is-animating .t-subtle-old {
   animation: t-subtle-out var(--subtle-dur) var(--subtle-ease) both;
 }
+
 @keyframes t-subtle-in {
   from {
     transform: translateY(calc(var(--subtle-distance) * var(--subtle-dir, 1)));
@@ -197,6 +203,7 @@
     filter: blur(var(--subtle-blur));
   }
 }
+
 @keyframes t-subtle-out {
   to {
     transform: translateY(calc(var(--subtle-distance) * var(--subtle-dir, 1) * -1));
@@ -204,9 +211,15 @@
     filter: blur(var(--subtle-blur));
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .t-subtle-number .t-subtle-new { animation: none !important; }
-  .t-subtle-number .t-subtle-old { display: none; }
+  .t-subtle-number .t-subtle-new {
+    animation: none !important;
+  }
+
+  .t-subtle-number .t-subtle-old {
+    display: none;
+  }
 }
 
 /* ── 2. Icon swap (09-icon-swap) ─────────────────────────────────── */
@@ -215,22 +228,25 @@
   display: inline-grid;
   place-items: center;
 }
+
 .t-icon-swap .t-icon {
   grid-area: 1 / 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   transition:
-    opacity   var(--icon-swap-dur) var(--icon-swap-ease),
-    filter    var(--icon-swap-dur) var(--icon-swap-ease),
+    opacity var(--icon-swap-dur) var(--icon-swap-ease),
+    filter var(--icon-swap-dur) var(--icon-swap-ease),
     transform var(--icon-swap-dur) var(--icon-swap-ease);
 }
+
 .t-icon-swap[data-state="a"] .t-icon[data-icon="a"],
 .t-icon-swap[data-state="b"] .t-icon[data-icon="b"] {
   opacity: 1;
   filter: blur(0);
   transform: scale(1);
 }
+
 .t-icon-swap[data-state="a"] .t-icon[data-icon="b"],
 .t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
   opacity: 0;
@@ -238,8 +254,11 @@
   transform: scale(var(--icon-swap-start-scale));
   pointer-events: none;
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .t-icon-swap .t-icon { transition: none !important; }
+  .t-icon-swap .t-icon {
+    transition: none !important;
+  }
 }
 
 /* ── 3. Shimmer text (15-shimmer-text) ───────────────────────────── */
@@ -248,19 +267,18 @@
   display: inline-block;
   color: var(--shimmer-base);
 }
+
 .t-shimmer::before {
   content: attr(data-text);
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: linear-gradient(
-    90deg,
-    transparent          0%,
-    transparent         40%,
-    var(--shimmer-highlight) 50%,
-    transparent         60%,
-    transparent        100%
-  );
+  background-image: linear-gradient(90deg,
+      transparent 0%,
+      transparent 40%,
+      var(--shimmer-highlight) 50%,
+      transparent 60%,
+      transparent 100%);
   background-size: var(--shimmer-band) 100%;
   background-repeat: no-repeat;
   -webkit-background-clip: text;
@@ -269,12 +287,21 @@
   -webkit-text-fill-color: transparent;
   animation: t-shimmer var(--shimmer-dur) var(--shimmer-ease) infinite;
 }
+
 @keyframes t-shimmer {
-  0%   { background-position: 100% 0; }
-  100% { background-position: 0% 0; }
+  0% {
+    background-position: 100% 0;
+  }
+
+  100% {
+    background-position: 0% 0;
+  }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .t-shimmer::before { animation: none !important; }
+  .t-shimmer::before {
+    animation: none !important;
+  }
 }
 
 /* ── 4. Tabs sliding (16-tabs-sliding) ───────────────────────────── */
@@ -288,6 +315,7 @@
   border-radius: 10px;
   background: var(--tabs-bar-bg);
 }
+
 .t-tab {
   position: relative;
   appearance: none;
@@ -301,10 +329,12 @@
   z-index: 1;
   transition: color var(--tabs-dur) var(--tabs-ease);
 }
+
 .t-tab:not([aria-selected="true"]):hover,
 .t-tab[aria-selected="true"] {
   color: var(--tabs-text-active);
 }
+
 .t-tabs-pill {
   position: absolute;
   top: 3px;
@@ -316,14 +346,19 @@
   transform: translateX(0);
   transition:
     transform var(--tabs-dur) var(--tabs-ease),
-    width     var(--tabs-dur) var(--tabs-ease);
+    width var(--tabs-dur) var(--tabs-ease);
   will-change: transform, width;
   z-index: 0;
   pointer-events: none;
   box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .t-tabs-pill, .t-tab { transition: none !important; }
+
+  .t-tabs-pill,
+  .t-tab {
+    transition: none !important;
+  }
 }
 
 /* ── 5. Accordion expand (21-accordion) ──────────────────────────── */
@@ -332,39 +367,49 @@
   grid-template-rows: 0fr;
   transition: grid-template-rows var(--acc-collapse) var(--acc-ease);
 }
+
 .t-acc[data-open="true"] .t-acc-panel {
   grid-template-rows: 1fr;
   transition: grid-template-rows var(--acc-expand) var(--acc-ease);
 }
+
 .t-acc-panel-inner {
   overflow: hidden;
   opacity: 0;
   filter: blur(var(--blur-small));
   transition:
     opacity var(--acc-collapse) var(--acc-ease),
-    filter  var(--acc-collapse) var(--acc-ease);
+    filter var(--acc-collapse) var(--acc-ease);
 }
+
 .t-acc[data-open="true"] .t-acc-panel-inner {
   opacity: 1;
   filter: blur(0);
   transition:
     opacity var(--acc-expand) var(--acc-ease),
-    filter  var(--acc-expand) var(--acc-ease);
+    filter var(--acc-expand) var(--acc-ease);
 }
+
 .t-acc-chevron {
   display: inline-flex;
   transform: scaleY(1);
   transform-origin: center;
   transition: transform var(--acc-chevron) var(--acc-ease);
 }
+
 .t-acc-chevron path {
   vector-effect: non-scaling-stroke;
 }
+
 .t-acc[data-open="true"] .t-acc-chevron {
   transform: scaleY(-1);
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .t-acc-panel, .t-acc-panel-inner, .t-acc-chevron {
+
+  .t-acc-panel,
+  .t-acc-panel-inner,
+  .t-acc-chevron {
     transition: none !important;
   }
 }
@@ -376,22 +421,26 @@
   transform: translateY(var(--stagger-distance));
   filter: blur(var(--stagger-blur));
   transition:
-    opacity   var(--stagger-dur) var(--stagger-ease),
+    opacity var(--stagger-dur) var(--stagger-ease),
     transform var(--stagger-dur) var(--stagger-ease),
-    filter    var(--stagger-dur) var(--stagger-ease);
+    filter var(--stagger-dur) var(--stagger-ease);
   will-change: transform, opacity, filter;
 }
+
 .t-stagger-line--2 {
   transition-delay: var(--stagger-stagger);
 }
+
 .t-stagger-line--3 {
   transition-delay: calc(var(--stagger-stagger) * 2);
 }
+
 .t-stagger.is-shown .t-stagger-line {
   opacity: 1;
   transform: translateY(0);
   filter: blur(0);
 }
+
 .t-stagger.is-hiding .t-stagger-line {
   opacity: 0;
   transform: translateY(0);
@@ -402,6 +451,7 @@
     filter 0s linear;
   transition-delay: 0s;
 }
+
 @media (prefers-reduced-motion: reduce) {
   .t-stagger-line {
     transition: none !important;
@@ -417,27 +467,37 @@
   transform: translateX(0);
   transition: transform var(--learn-out) var(--learn-ease);
 }
+
 .t-learn-arm {
   transform-box: view-box;
   transform-origin: 10px 8px;
   vector-effect: non-scaling-stroke;
   transition: transform var(--learn-out) var(--learn-ease);
 }
+
 .t-learn:hover .t-learn-chevron {
   transform: translateX(var(--learn-shift));
   transition-duration: var(--learn-in);
 }
+
 .t-learn:hover .t-learn-arm {
   transition-duration: var(--learn-in);
 }
+
 .t-learn:hover .t-learn-arm-top {
   transform: rotate(var(--learn-spread));
 }
+
 .t-learn:hover .t-learn-arm-bot {
   transform: rotate(calc(var(--learn-spread) * -1));
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .t-learn-chevron, .t-learn-arm { transition: none !important; }
+
+  .t-learn-chevron,
+  .t-learn-arm {
+    transition: none !important;
+  }
 }
 
 /* ── 8. Error state shake (12-error-state-shake) ─────────────────── */
@@ -445,37 +505,62 @@
   transition: border-color var(--duration-quick) var(--ease-out);
   will-change: transform;
 }
+
 .t-input.is-error {
   transition: border-color var(--revert-dur, 280ms) var(--ease-out);
 }
+
 .t-error-msg {
   opacity: 0;
   visibility: hidden;
   transition:
-    opacity    var(--revert-dur, 280ms) var(--ease-out),
+    opacity var(--revert-dur, 280ms) var(--ease-out),
     visibility 0s linear var(--revert-dur, 280ms);
 }
+
 .t-input-wrap.is-error .t-error-msg {
   opacity: 1;
   visibility: visible;
   transition:
-    opacity    var(--revert-dur, 280ms) var(--ease-out),
+    opacity var(--revert-dur, 280ms) var(--ease-out),
     visibility 0s linear 0s;
 }
+
 .t-input.is-shaking {
-  animation: t-input-shake calc(
-    var(--shake-dur-a) * 2 + var(--shake-dur-b) * 2
-  ) linear;
+  animation: t-input-shake calc(var(--shake-dur-a) * 2 + var(--shake-dur-b) * 2) linear;
 }
+
 @keyframes t-input-shake {
-  0%      { transform: translateX(0);                                 animation-timing-function: var(--shake-ease); }
-  28.57%  { transform: translateX(var(--shake-distance));             animation-timing-function: var(--shake-ease); }
-  57.14%  { transform: translateX(calc(var(--shake-distance) * -1)); animation-timing-function: var(--shake-ease); }
-  78.57%  { transform: translateX(var(--shake-overshoot));            animation-timing-function: var(--shake-ease); }
-  100%    { transform: translateX(0); }
+  0% {
+    transform: translateX(0);
+    animation-timing-function: var(--shake-ease);
+  }
+
+  28.57% {
+    transform: translateX(var(--shake-distance));
+    animation-timing-function: var(--shake-ease);
+  }
+
+  57.14% {
+    transform: translateX(calc(var(--shake-distance) * -1));
+    animation-timing-function: var(--shake-ease);
+  }
+
+  78.57% {
+    transform: translateX(var(--shake-overshoot));
+    animation-timing-function: var(--shake-ease);
+  }
+
+  100% {
+    transform: translateX(0);
+  }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .t-input { animation: none !important; transform: none !important; }
+  .t-input {
+    animation: none !important;
+    transform: none !important;
+  }
 }
 
 /* ── 9. Success check (10-success-check) ─────────────────────────── */
@@ -485,84 +570,321 @@
   opacity: 0;
   will-change: transform, opacity, filter;
 }
+
 .t-success-check svg {
   display: block;
   overflow: visible;
 }
+
 .t-success-check svg path {
   stroke-dasharray: 24;
   stroke-dashoffset: 24;
 }
+
 .t-success-check[data-state="in"] {
   animation:
-    t-check-fade   var(--check-opacity-dur) var(--check-ease-opacity) forwards,
-    t-check-rotate var(--check-rotate-dur)  var(--check-ease-rotate)  forwards,
-    t-check-blur   var(--check-blur-dur)    var(--check-ease-out)     forwards,
-    t-check-bob    var(--check-bob-dur)     var(--check-ease-bob)     forwards;
+    t-check-fade var(--check-opacity-dur) var(--check-ease-opacity) forwards,
+    t-check-rotate var(--check-rotate-dur) var(--check-ease-rotate) forwards,
+    t-check-blur var(--check-blur-dur) var(--check-ease-out) forwards,
+    t-check-bob var(--check-bob-dur) var(--check-ease-bob) forwards;
 }
+
 .t-success-check[data-state="in"] svg path {
   animation: t-check-draw var(--check-path-dur) var(--check-ease-path) var(--check-path-delay, 0ms) forwards;
 }
-@keyframes t-check-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@keyframes t-check-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes t-check-rotate {
-  from { transform: rotate(var(--check-rotate-from)); }
-  to   { transform: rotate(0deg); }
+  from {
+    transform: rotate(var(--check-rotate-from));
+  }
+
+  to {
+    transform: rotate(0deg);
+  }
 }
+
 @keyframes t-check-blur {
-  from { filter: blur(var(--check-blur-from)); }
-  to   { filter: blur(0); }
+  from {
+    filter: blur(var(--check-blur-from));
+  }
+
+  to {
+    filter: blur(0);
+  }
 }
+
 @keyframes t-check-bob {
-  from { translate: 0 var(--check-y-amount); }
-  to   { translate: 0 0; }
+  from {
+    translate: 0 var(--check-y-amount);
+  }
+
+  to {
+    translate: 0 0;
+  }
 }
-@keyframes t-check-draw { to { stroke-dashoffset: 0; } }
+
+@keyframes t-check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .t-success-check { animation: none !important; opacity: 1; }
-  .t-success-check svg path { animation: none !important; stroke-dashoffset: 0 !important; }
+  .t-success-check {
+    animation: none !important;
+    opacity: 1;
+  }
+
+  .t-success-check svg path {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
 }
 
 /* ── 10. Skeleton loader pulse & content reveal (14-skeleton-reveal) */
 .t-skel-pulse {
   animation: t-skel-pulse var(--pulse-dur) var(--ease-in-out) infinite;
 }
+
 @keyframes t-skel-pulse {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: var(--pulse-min); }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: var(--pulse-min);
+  }
 }
+
 .t-content-reveal {
   animation: t-content-reveal var(--reveal-dur) var(--reveal-ease) both;
 }
+
 @keyframes t-content-reveal {
   from {
     opacity: 0;
     filter: blur(var(--reveal-blur));
   }
+
   to {
     opacity: 1;
     filter: blur(0);
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .t-skel-pulse, .t-content-reveal { animation: none !important; }
+
+  .t-skel-pulse,
+  .t-content-reveal {
+    animation: none !important;
+  }
 }
 
 /* ── 11. Page entrance slide + cross-blur (08-page-side-by-side) ─── */
 .t-page-enter {
   animation: t-page-enter var(--page-slide-dur) var(--page-slide-ease) both;
 }
+
 @keyframes t-page-enter {
   from {
     opacity: 0;
     transform: translateY(var(--page-slide-distance));
     filter: blur(var(--page-blur));
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
     filter: blur(0);
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .t-page-enter { animation: none !important; }
+  .t-page-enter {
+    animation: none !important;
+  }
+}
+
+/* ── 12. Landing Page (Hero 7) Motion & 3D Stage ────────────────── */
+.landing-nav-dropdown {
+  transform-origin: top left;
+  opacity: 0;
+  transform: translateY(-4px) scale(var(--dropdown-pre-scale));
+  filter: blur(var(--blur-small));
+  transition:
+    opacity var(--dropdown-close-dur) var(--dropdown-ease),
+    transform var(--dropdown-close-dur) var(--dropdown-ease),
+    filter var(--dropdown-close-dur) var(--dropdown-ease);
+  will-change: opacity, transform, filter;
+}
+
+.landing-nav-dropdown[data-open="true"] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  filter: blur(0);
+  transition:
+    opacity var(--dropdown-open-dur) var(--dropdown-ease),
+    transform var(--dropdown-open-dur) var(--dropdown-ease),
+    filter var(--dropdown-open-dur) var(--dropdown-ease);
+}
+
+.landing-reveal {
+  opacity: 0;
+  animation: landing-reveal-in var(--duration-very-slow) var(--ease-smooth-out) forwards;
+  will-change: opacity, transform, filter;
+}
+
+.landing-reveal-1 {
+  animation-delay: 0ms;
+}
+
+.landing-reveal-2 {
+  animation-delay: 60ms;
+}
+
+.landing-reveal-3 {
+  animation-delay: 120ms;
+}
+
+.landing-reveal-4 {
+  animation-delay: 180ms;
+}
+
+@keyframes landing-reveal-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--distance-medium));
+    filter: blur(var(--blur-medium));
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+/* Slow, subtle centered Hero 5 entrance on initial page load */
+.landing-hero-slow {
+  opacity: 0;
+  animation: landing-hero-slow-in 1050ms var(--ease-smooth-out) forwards;
+  will-change: opacity, transform, filter;
+}
+
+.landing-hero-slow-1 {
+  animation-delay: 80ms;
+}
+
+.landing-hero-slow-2 {
+  animation-delay: 220ms;
+}
+
+.landing-hero-slow-3 {
+  animation-delay: 380ms;
+}
+
+.landing-hero-slow-4 {
+  animation-delay: 520ms;
+}
+
+@keyframes landing-hero-slow-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+    filter: blur(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+/* Full-bleed responsive 3D perspective plane */
+.landing-3d-plane {
+  --stage-x: 4%;
+  --stage-y: 120px;
+  --stage-scale: 0.56;
+  transform: translate3d(var(--stage-x), var(--stage-y), 0px) scale(var(--stage-scale)) rotateX(22deg) rotateY(14deg) rotateZ(-15deg);
+}
+
+@media (min-width: 640px) {
+  .landing-3d-plane {
+    --stage-x: 4%;
+    --stage-y: 155px;
+    --stage-scale: 0.74;
+  }
+}
+
+@media (min-width: 768px) {
+  .landing-3d-plane {
+    --stage-x: 5%;
+    --stage-y: 195px;
+    --stage-scale: 0.92;
+  }
+}
+
+@media (min-width: 1024px) {
+  .landing-3d-plane {
+    --stage-x: 4%;
+    --stage-y: 235px;
+    --stage-scale: 1.08;
+  }
+}
+
+@media (min-width: 1440px) {
+  .landing-3d-plane {
+    --stage-x: 5%;
+    --stage-y: 245px;
+    --stage-scale: 1.18;
+  }
+}
+
+.landing-marquee {
+  animation: landing-marquee-scroll 28s var(--ease-linear) infinite;
+  will-change: transform;
+}
+
+.landing-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes landing-marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-nav-dropdown,
+  .landing-reveal,
+  .landing-hero-slow,
+  .landing-marquee {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+
+  .landing-nav-dropdown[data-open="false"] {
+    opacity: 0;
+  }
 }
