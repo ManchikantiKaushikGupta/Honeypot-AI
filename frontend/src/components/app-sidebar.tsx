@@ -34,67 +34,64 @@ export function AppSidebar({ pathname }: { pathname?: string }) {
     connectionState === "offline"
       ? "bg-red-500"
       : connectionState === "checking"
-      ? "bg-neutral-400 animate-pulse"
-      : "bg-emerald-500";
+        ? "bg-neutral-400 animate-pulse"
+        : "bg-emerald-500";
 
   const backendLabel =
     connectionState === "offline"
       ? "Offline"
       : connectionState === "checking"
-      ? "Checking"
-      : "Online";
+        ? "Checking"
+        : "Online";
 
   const llmDot = !health
     ? "bg-neutral-500"
     : health.llm_connected
-    ? "bg-emerald-500"
-    : "bg-amber-500";
+      ? "bg-emerald-500"
+      : "bg-amber-500";
 
   const llmLabel = !health
     ? "Unavailable"
     : health.llm_connected
-    ? "Connected"
-    : "Fallback";
+      ? "Connected"
+      : "Fallback";
 
   return (
     <Sidebar collapsible="icon" variant="inset">
-      <SidebarHeader className="h-12 justify-center px-2 pt-1">
+      <SidebarHeader className="h-14 justify-center">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip="HONEYPOT AI — Cyber Deception Platform"
               render={<Link href="/overview" />}
-              className="gap-2.5 rounded-md px-2 hover:bg-white/[0.05]"
             >
-              <Shield className="size-4.5 shrink-0 text-foreground" />
-              <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
-                <span className="truncate text-[14px] font-semibold tracking-tight text-foreground">
-                  HONEYPOT AI
-                </span>
-              </div>
+              <Shield className="size-4 shrink-0 text-foreground" />
+              <span className="truncate font-medium tracking-tight text-foreground">
+                HONEYPOT AI
+              </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
 
-      <SidebarContent className="gap-1">
+      <SidebarContent>
         {/* Quick action row matching Efferd Dashboard 3 */}
-        <SidebarGroup className="py-1.5">
+        <SidebarGroup>
           <SidebarMenu>
             <SidebarMenuItem className="flex items-center gap-2">
               <SidebarMenuButton
-                className="h-8 min-w-8 rounded-md bg-[#e5e5e5] px-2.5 text-[13px] font-medium text-[#171717] transition-colors hover:bg-white hover:text-[#171717] active:bg-white active:text-[#171717]"
+                className="min-w-8 bg-primary text-primary-foreground duration-200 ease-linear hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground"
                 tooltip="New Shell Session"
                 render={<Link href="/monitoring" />}
               >
-                <Plus className="size-4" />
+                <Plus />
                 <span>New Shell Session</span>
               </SidebarMenuButton>
               <Button
                 aria-label="Search sessions"
-                className="size-8 shrink-0 rounded-md border border-white/[0.08] bg-white/[0.03] text-neutral-300 hover:bg-white/[0.08] hover:text-foreground group-data-[collapsible=icon]:hidden"
+                className="size-8 shrink-0 group-data-[collapsible=icon]:hidden"
                 size="icon"
-                variant="ghost"
+                variant="outline"
                 render={<Link href="/sessions" />}
               >
                 <Search className="size-3.5" />
@@ -113,11 +110,11 @@ export function AppSidebar({ pathname }: { pathname?: string }) {
         ))}
       </SidebarContent>
 
-      <SidebarFooter className="gap-2 p-2">
+      <SidebarFooter>
         {/* Inset dark status card matching Efferd Dashboard 3 bottom card */}
-        <div className="space-y-2 rounded-lg border border-white/[0.07] bg-background/85 p-3 text-xs group-data-[collapsible=icon]:hidden">
+        <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs group-data-[collapsible=icon]:hidden">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
               Deception Runtime
             </span>
             <span className="font-mono text-[10px] text-muted-foreground">
@@ -162,15 +159,15 @@ export function AppSidebar({ pathname }: { pathname?: string }) {
           </div>
         </div>
 
-        <SidebarMenu>
+        <SidebarMenu className="mt-1">
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip="Settings & LLM Model"
               onClick={() => setSettingsOpen(true)}
               size="sm"
-              className="text-muted-foreground hover:bg-white/[0.05] hover:text-foreground"
+              className="text-muted-foreground"
             >
-              <Settings className="size-4" />
+              <Settings />
               <span>Settings & LLM</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -179,9 +176,9 @@ export function AppSidebar({ pathname }: { pathname?: string }) {
               tooltip="System Status"
               render={<Link href="/overview" />}
               size="sm"
-              className="text-muted-foreground hover:bg-white/[0.05] hover:text-foreground"
+              className="text-muted-foreground"
             >
-              <Activity className="size-4" />
+              <Activity />
               <span>System status</span>
             </SidebarMenuButton>
           </SidebarMenuItem>

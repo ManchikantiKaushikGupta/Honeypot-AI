@@ -141,18 +141,16 @@ export function AttackActivityChart({
 
   return (
     <Card className={className}>
-      <CardHeader className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <CardTitle className="text-sm font-medium text-foreground">
-            Attack activity volume
-          </CardTitle>
-          <CardDescription className="text-xs text-muted-foreground">
+      <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1">
+          <CardTitle>Attack activity volume</CardTitle>
+          <CardDescription>
             Commands and classified threats aggregated from recorded session
             timestamps.
           </CardDescription>
         </div>
         {buckets.length > 0 && (
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <span className="size-2 rounded-full bg-neutral-300" />
               Commands
@@ -174,27 +172,27 @@ export function AttackActivityChart({
           />
         ) : (
           <ChartContainer
-            className="h-[250px] w-full aspect-auto"
+            className="h-[265px] w-full aspect-auto"
             config={chartConfig}
           >
             <AreaChart
               accessibilityLayer
               data={buckets}
-              margin={{ left: 0, right: 12, top: 8, bottom: 0 }}
+              margin={{ left: 4, right: 8, top: 8, bottom: 0 }}
             >
               <defs>
                 <linearGradient id={cmdGrad} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#e5e5e5" stopOpacity={0.22} />
-                  <stop offset="65%" stopColor="#a3a3a3" stopOpacity={0.06} />
-                  <stop offset="100%" stopColor="#737373" stopOpacity={0} />
+                  <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.42} />
+                  <stop offset="55%" stopColor="var(--chart-2)" stopOpacity={0.12} />
+                  <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id={clsGrad} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.18} />
+                  <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.22} />
                   <stop offset="100%" stopColor="#f59e0b" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid
-                className="stroke-white/[0.045]"
+                className="stroke-border"
                 vertical={false}
               />
               <XAxis
@@ -216,16 +214,16 @@ export function AttackActivityChart({
                 content={<ChartTooltipContent indicator="line" />}
               />
               <Area
-                type="monotone"
+                type="natural"
                 dataKey="commands"
-                stroke="#a3a3a3"
+                stroke="var(--chart-2)"
                 strokeWidth={2}
                 fill={`url(#${cmdGrad})`}
                 dot={false}
                 activeDot={{ r: 3.5, fill: "#fafafa", strokeWidth: 0 }}
               />
               <Area
-                type="monotone"
+                type="natural"
                 dataKey="classified"
                 stroke="#f59e0b"
                 strokeOpacity={0.85}

@@ -34,8 +34,8 @@ export default function RootLayout({
       className={`${inter.variable} ${jetbrainsMono.variable} dark`}
       suppressHydrationWarning
     >
-      <body className="min-h-screen bg-background font-sans text-foreground">
-        <TooltipProvider delay={250}>
+      <body className="min-h-screen bg-sidebar font-sans text-foreground">
+        <TooltipProvider delay={80}>
           <SocProvider>
             <AppShell>{children}</AppShell>
           </SocProvider>

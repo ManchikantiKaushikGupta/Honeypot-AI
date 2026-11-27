@@ -297,23 +297,23 @@ export function OverviewView() {
         </div>
       )}
 
-      {/* B & C. Attack Activity Time-Series + Classification Distribution */}
+      {/* B & C. Attack Activity Time-Series + Classification Distribution (exact 3:1 Efferd Dashboard 3 alignment) */}
       {loading && sessions.length === 0 ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <ChartCardSkeleton className="lg:col-span-8" />
-          <ChartCardSkeleton className="lg:col-span-4" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <ChartCardSkeleton className="sm:col-span-2 lg:col-span-3" />
+          <ChartCardSkeleton className="sm:col-span-2 lg:col-span-1" />
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <AttackActivityChart
             events={allCommandPoints}
             timeRange={timeRange}
-            className="lg:col-span-8"
+            className="sm:col-span-2 lg:col-span-3"
           />
           <CategoryDistributionChart
             distribution={distribution}
             categories={categories}
-            className="lg:col-span-4"
+            className="sm:col-span-2 lg:col-span-1"
           />
         </div>
       )}
@@ -361,20 +361,18 @@ export function OverviewView() {
 
       {/* D. Recent Attacker Activity Table */}
       <Card>
-        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <CardHeader className="flex flex-col gap-2 border-b sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
-            <CardTitle className="text-sm font-medium text-foreground">
-              Recent attacker activity
-            </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground">
+            <CardTitle>Recent attacker activity</CardTitle>
+            <CardDescription>
               Latest observed sessions and commands. Source IP addresses are
               omitted because the session schema does not capture client IPs.
             </CardDescription>
           </div>
           <Button
             size="sm"
-            variant="ghost"
-            className="t-learn h-7 bg-white/[0.04] ring-1 ring-white/[0.06] text-xs hover:bg-white/[0.08]"
+            variant="outline"
+            className="t-learn h-7 text-xs"
             render={<Link href="/sessions" />}
           >
             View All Sessions
@@ -399,7 +397,7 @@ export function OverviewView() {
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow className="border-white/[0.06] hover:bg-transparent">
+                  <TableRow className="border-border hover:bg-transparent">
                     <TableHead className="text-xs font-normal text-muted-foreground">
                       Session ID
                     </TableHead>
@@ -427,7 +425,7 @@ export function OverviewView() {
                   {recentActivity.map((row) => (
                     <TableRow
                       key={row.sessionId}
-                      className="border-white/[0.04] transition-colors hover:bg-white/[0.03]"
+                      className="border-border/70 transition-colors hover:bg-muted/40"
                     >
                       <TableCell className="font-mono text-xs font-medium text-foreground">
                         <Link
@@ -441,13 +439,13 @@ export function OverviewView() {
                       </TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground">
                         <span>{row.actor}</span>
-                        <span className="ml-1.5 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px]">
+                        <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px]">
                           {row.commandCount} cmd
                           {row.commandCount === 1 ? "" : "s"}
                         </span>
                       </TableCell>
                       <TableCell className="max-w-[280px]">
-                        <code className="block truncate rounded bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-foreground">
+                        <code className="block truncate rounded bg-background/80 px-2 py-0.5 font-mono text-[11px] text-foreground">
                           {row.latestCommand}
                         </code>
                       </TableCell>
@@ -538,8 +536,8 @@ function HealthMiniCard({
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={cn(
-        "flex items-center justify-between gap-3 rounded-2xl glass-surface px-4 py-3 text-left transition-colors",
-        onClick && "cursor-pointer hover:bg-white/[0.06]"
+        "flex items-center justify-between gap-3 rounded-xl glass-surface px-4 py-3 text-left transition-colors",
+        onClick && "cursor-pointer hover:bg-accent/70"
       )}
     >
       <div className="min-w-0 space-y-1">

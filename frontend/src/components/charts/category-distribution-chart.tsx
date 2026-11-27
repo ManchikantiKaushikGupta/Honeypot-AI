@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Cell, Pie, PieChart } from "recharts";
+import { Cell, LabelList, Pie, PieChart } from "recharts";
 import { ShieldAlert } from "lucide-react";
 import {
   Card,
@@ -19,16 +19,17 @@ import {
 import { EmptyState } from "@/components/dashboard/state-panels";
 import type { CategoryDistributionItem, CategoryInfo } from "@/types/api";
 import { formatCategoryLabel } from "@/lib/utils/format";
+import { cn } from "@/lib/utils";
 
 const MONOCHROME_PALETTE = [
   "#e5e5e5",
-  "#a3a3a3",
   "#737373",
+  "#404040",
+  "#a3a3a3",
   "#525252",
   "#d4d4d4",
-  "#404040",
   "#8a8a8a",
-  "#666666",
+  "#333333",
 ];
 
 const chartConfig = {
@@ -76,23 +77,19 @@ export function CategoryDistributionChart({
   );
 
   return (
-    <Card className={className}>
-      <CardHeader className="flex flex-row items-start justify-between gap-2">
+    <Card className={cn("flex flex-col", className)}>
+      <CardHeader className="flex flex-row items-start justify-between gap-2 pb-0">
         <div className="space-y-1">
-          <CardTitle className="text-sm font-medium text-foreground">
-            {title}
-          </CardTitle>
-          <CardDescription className="text-xs text-muted-foreground">
-            {description}
-          </CardDescription>
+          <CardTitle>{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
         </div>
         {total > 0 && (
-          <span className="rounded-md bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground ring-1 ring-white/[0.06]">
+          <span className="shrink-0 rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
             {total.toLocaleString()}
           </span>
         )}
       </CardHeader>
-      <CardContent>
+      <CardContent className="my-auto flex flex-col items-center gap-3">
         {rows.length === 0 ? (
           <EmptyState
             icon={<ShieldAlert className="size-5" />}
@@ -101,12 +98,12 @@ export function CategoryDistributionChart({
             className="py-12"
           />
         ) : (
-          <div className="flex flex-col items-center gap-4">
+          <>
             <ChartContainer
-              className="mx-auto h-[175px] w-full max-w-[195px] aspect-square"
+              className="mx-auto aspect-square h-[185px] w-full max-w-[205px]"
               config={chartConfig}
             >
-              <PieChart>
+              <PieChart accessibilityLayer>
                 <ChartTooltip
                   content={<ChartTooltipContent indicator="dot" />}
                 />
@@ -114,31 +111,43 @@ export function CategoryDistributionChart({
                   data={rows}
                   dataKey="count"
                   nameKey="label"
-                  innerRadius={52}
-                  outerRadius={78}
-                  paddingAngle={4}
-                  cornerRadius={5}
-                  strokeWidth={0}
+                  innerRadius={36}
+                  outerRadius="88%"
+                  cornerRadius={8}
+                  stroke="var(--card)"
+                  strokeWidth={4}
                 >
                   {rows.map((entry) => (
                     <Cell key={entry.category} fill={entry.fill} />
                   ))}
+                  <LabelList
+                    dataKey="count"
+                    position="inside"
+                    stroke="none"
+                    className="fill-background text-[11px] font-medium"
+                    formatter={(value: unknown) => {
+                      const n = Number(value);
+                      if (!Number.isFinite(n) || total <= 0) return "";
+                      const pct = Math.round((n / total) * 100);
+                      return pct >= 12 ? `${pct}%` : "";
+                    }}
+                  />
                 </Pie>
               </PieChart>
             </ChartContainer>
 
-            <div className="grid w-full grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">
-              {rows.slice(0, 8).map((entry) => {
+            <div className="flex w-full flex-col gap-1">
+              {rows.slice(0, 5).map((entry) => {
                 const pct =
                   total > 0 ? Math.round((entry.count / total) * 100) : 0;
                 return (
                   <div
                     key={entry.category}
-                    className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-xs hover:bg-white/[0.04]"
+                    className="flex items-center justify-between gap-2 rounded-md px-1.5 py-0.5 text-xs hover:bg-muted/50"
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <span
-                        className="size-2 shrink-0 rounded-full"
+                        className="size-2 shrink-0 rounded-[2px]"
                         style={{ backgroundColor: entry.fill }}
                       />
                       <span
@@ -155,8 +164,13 @@ export function CategoryDistributionChart({
                   </div>
                 );
               })}
+              {rows.length > 5 && (
+                <p className="px-1.5 pt-0.5 text-[11px] text-muted-foreground">
+                  +{rows.length - 5} additional categories
+                </p>
+              )}
             </div>
-          </div>
+          </>
         )}
       </CardContent>
     </Card>

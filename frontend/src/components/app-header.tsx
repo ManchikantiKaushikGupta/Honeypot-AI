@@ -48,36 +48,36 @@ export function AppHeader({ pathname = "/overview" }: { pathname?: string }) {
       ? {
         dot: "bg-emerald-500",
         text: "Backend Online",
-        ring: "bg-white/[0.04] ring-1 ring-white/[0.06] text-foreground",
+        ring: "border-border bg-background text-foreground hover:bg-muted dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
       }
       : connectionState === "degraded"
         ? {
           dot: "bg-amber-500",
           text: "LLM Fallback",
-          ring: "bg-amber-500/10 ring-1 ring-amber-500/25 text-amber-300",
+          ring: "border-amber-500/25 bg-amber-500/10 text-amber-300 hover:bg-amber-500/15",
         }
         : connectionState === "offline"
           ? {
             dot: "bg-red-500",
             text: "Backend Offline",
-            ring: "bg-red-500/10 ring-1 ring-red-500/25 text-red-300",
+            ring: "border-red-500/25 bg-red-500/10 text-red-300 hover:bg-red-500/15",
           }
           : {
             dot: "bg-neutral-400 animate-pulse",
             text: "Checking API",
-            ring: "bg-white/[0.04] ring-1 ring-white/[0.06] text-muted-foreground",
+            ring: "border-border bg-background text-muted-foreground hover:bg-muted dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
           };
 
   return (
     <header
       className={cn(
-        "sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] dark:border-white/[0.05] bg-background/85 px-4 backdrop-blur-md md:px-6"
+        "flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4 md:px-6"
       )}
     >
       <div className="flex min-w-0 items-center gap-3">
         <CustomSidebarTrigger />
         <Separator
-          className="h-4 data-[orientation=vertical]:self-center"
+          className="mr-1 h-4 data-[orientation=vertical]:self-center"
           orientation="vertical"
         />
         <AppBreadcrumbs page={activeItem} />
@@ -93,7 +93,7 @@ export function AppHeader({ pathname = "/overview" }: { pathname?: string }) {
           >
             <SelectTrigger
               aria-label="Global time range"
-              className="hidden h-7 w-36 border-0 bg-white/[0.04] ring-1 ring-white/[0.06] text-xs sm:flex"
+              className="hidden w-36 text-xs sm:flex"
               size="sm"
             >
               <SelectValue>{currentRangeLabel}</SelectValue>
@@ -115,7 +115,7 @@ export function AppHeader({ pathname = "/overview" }: { pathname?: string }) {
                 type="button"
                 onClick={() => setSettingsOpen(true)}
                 className={cn(
-                  "inline-flex h-7 items-center gap-2 rounded-lg px-2.5 text-xs font-medium transition-colors hover:bg-white/[0.08]",
+                  "inline-flex h-7 items-center gap-2 rounded-lg border px-2.5 text-xs font-medium transition-colors",
                   statusMeta.ring
                 )}
               />
@@ -144,8 +144,7 @@ export function AppHeader({ pathname = "/overview" }: { pathname?: string }) {
               <Button
                 aria-label="Refresh telemetry"
                 size="icon-sm"
-                variant="ghost"
-                className="bg-white/[0.04] ring-1 ring-white/[0.06] hover:bg-white/[0.08]"
+                variant="outline"
                 onClick={triggerRefresh}
               />
             }
@@ -161,8 +160,7 @@ export function AppHeader({ pathname = "/overview" }: { pathname?: string }) {
               <Button
                 aria-label="Toggle color theme"
                 size="icon-sm"
-                variant="ghost"
-                className="bg-white/[0.04] ring-1 ring-white/[0.06] hover:bg-white/[0.08]"
+                variant="outline"
                 onClick={toggleTheme}
               />
             }
@@ -180,14 +178,18 @@ export function AppHeader({ pathname = "/overview" }: { pathname?: string }) {
           </TooltipContent>
         </Tooltip>
 
+        <Separator
+          className="h-4 data-[orientation=vertical]:self-center"
+          orientation="vertical"
+        />
+
         <Tooltip>
           <TooltipTrigger
             render={
               <Button
                 aria-label="Open settings"
                 size="icon-sm"
-                variant="ghost"
-                className="bg-white/[0.04] ring-1 ring-white/[0.06] hover:bg-white/[0.08]"
+                variant="outline"
                 onClick={() => setSettingsOpen(true)}
               />
             }

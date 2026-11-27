@@ -11,15 +11,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/overview";
 
   return (
-    <div className="min-h-svh overflow-x-clip bg-sidebar">
-      <SidebarProvider className="relative min-h-svh">
+    <div className="overflow-hidden bg-sidebar">
+      <SidebarProvider className="relative h-svh">
         <AppSidebar pathname={pathname} />
-        <SidebarInset className="min-w-0 bg-background md:peer-data-[variant=inset]:ml-0 dark:md:peer-data-[variant=inset]:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04),0_0_0_1px_rgba(255,255,255,0.04)]">
+        <SidebarInset className="min-h-0 min-w-0 overflow-hidden md:peer-data-[variant=inset]:ml-0">
           <AppHeader pathname={pathname} />
-          <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 p-4 md:p-6">
-            <PageTransition routeKey={pathname} className="flex flex-1 flex-col gap-4">
-              {children}
-            </PageTransition>
+          <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4">
+              <PageTransition routeKey={pathname} className="flex flex-1 flex-col gap-4">
+                {children}
+              </PageTransition>
+            </div>
           </div>
         </SidebarInset>
         <SettingsDialog />

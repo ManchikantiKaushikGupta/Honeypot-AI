@@ -33,19 +33,14 @@ export function KpiCard({
   const isUnavailable = unavailable || value === null || value === undefined;
 
   return (
-    <Card
-      className={cn(
-        "transition-[background-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)] hover:bg-white/[0.055]",
-        className
-      )}
-    >
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1">
+    <Card className={className}>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-0">
         <CardTitle className="text-xs font-normal text-muted-foreground">
           {title}
         </CardTitle>
         <Icon className={cn("size-3.5", ACCENT_ICON_TEXT[accent])} />
       </CardHeader>
-      <CardContent className="space-y-1.5">
+      <CardContent className="flex flex-col gap-2">
         <div
           className={cn(
             "text-2xl font-semibold tracking-tight tabular-nums text-foreground",
@@ -60,7 +55,7 @@ export function KpiCard({
             value
           )}
         </div>
-        <p className="text-xs leading-snug text-muted-foreground">
+        <p className="line-clamp-1 text-xs text-muted-foreground" title={description}>
           {unavailable ? "Unavailable while backend is unreachable" : description}
         </p>
       </CardContent>
