@@ -13,7 +13,6 @@ import {
   Search,
   Server,
   Settings,
-  Shield,
   ShieldAlert,
   Sun,
   Terminal,
@@ -21,6 +20,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
+import { HoneypotBrandMark } from "@/components/brand-mark";
 import { SubtleNumber } from "@/components/ui/transitions";
 import { cn } from "@/lib/utils";
 
@@ -323,7 +323,7 @@ export function Dashboard3DPreview() {
               <aside className="flex w-[248px] shrink-0 flex-col justify-between bg-sidebar p-4">
                 <div className="flex flex-col gap-4">
                   <div className="flex h-9 items-center gap-2.5 px-2">
-                    <Shield className="size-4 shrink-0 text-foreground" />
+                    <HoneypotBrandMark className="size-4 shrink-0 text-foreground" />
                     <span className="truncate text-sm font-semibold tracking-tight text-foreground">
                       HONEYPOT AI
                     </span>
@@ -655,7 +655,7 @@ export function Dashboard3DPreview() {
                             const activeLen = Math.max(
                               0,
                               targetLen * dataProgress -
-                                (dataProgress > 0.1 ? 3 : 0)
+                              (dataProgress > 0.1 ? 3 : 0)
                             );
                             const dashArray = `${activeLen} ${circumference}`;
                             const dashOffset = -runningOffset * dataProgress;

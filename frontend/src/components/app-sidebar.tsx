@@ -9,8 +9,8 @@ import {
   Search,
   Server,
   Settings,
-  Shield,
 } from "lucide-react";
+import { HoneypotBrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar,
@@ -65,7 +65,7 @@ export function AppSidebar({ pathname }: { pathname?: string }) {
               tooltip="HONEYPOT AI — Cyber Deception Platform"
               render={<Link href="/overview" />}
             >
-              <Shield className="size-4 shrink-0 text-foreground" />
+              <HoneypotBrandMark className="size-4 shrink-0 text-foreground" />
               <span className="truncate font-medium tracking-tight text-foreground">
                 HONEYPOT AI
               </span>
