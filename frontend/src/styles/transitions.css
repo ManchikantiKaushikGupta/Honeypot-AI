@@ -776,41 +776,133 @@
   }
 }
 
-/* Slow, subtle centered Hero 5 entrance on initial page load */
-.landing-hero-slow {
+/* ── Exact Hero 5 slow blur-to-sharp entrance choreography (reversible) ── */
+/* Per-word headline & footer sweep: opacity 0->1, translateY(20px->0), blur(12px->0px) */
+.landing-h5-group .landing-h5-word {
   opacity: 0;
-  animation: landing-hero-slow-in 1050ms var(--ease-smooth-out) forwards;
+  transform: translate3d(0, 20px, 0);
+  filter: blur(12px);
+  transition:
+    opacity 650ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+    transform 650ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+    filter 650ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
   will-change: opacity, transform, filter;
 }
 
-.landing-hero-slow-1 {
-  animation-delay: 80ms;
+.landing-h5-group[data-visible="true"] .landing-h5-word {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  filter: blur(0px);
+  transition:
+    opacity 1150ms cubic-bezier(0.22, 1, 0.36, 1) var(--h5-delay, 0ms),
+    transform 1150ms cubic-bezier(0.22, 1, 0.36, 1) var(--h5-delay, 0ms),
+    filter 1150ms cubic-bezier(0.22, 1, 0.36, 1) var(--h5-delay, 0ms);
 }
 
-.landing-hero-slow-2 {
-  animation-delay: 220ms;
+/* Subtitle: blur(12px->0px), translateY(20px->0), delay 550ms */
+.landing-h5-group .landing-h5-subtitle {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+  filter: blur(12px);
+  transition:
+    opacity 650ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+    transform 650ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+    filter 650ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
+  will-change: opacity, transform, filter;
 }
 
-.landing-hero-slow-3 {
-  animation-delay: 380ms;
+.landing-h5-group[data-visible="true"] .landing-h5-subtitle {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  filter: blur(0px);
+  transition:
+    opacity 1200ms cubic-bezier(0.22, 1, 0.36, 1) 550ms,
+    transform 1200ms cubic-bezier(0.22, 1, 0.36, 1) 550ms,
+    filter 1200ms cubic-bezier(0.22, 1, 0.36, 1) 550ms;
 }
 
-.landing-hero-slow-4 {
-  animation-delay: 520ms;
+/* Announcement pill: exact Hero 5 blur-in-lg (16px->0px), delay 500ms, 1200ms ease-out */
+.landing-h5-group .landing-h5-pill {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  filter: blur(16px);
+  transition:
+    opacity 600ms cubic-bezier(0, 0, 0.2, 1) 0ms,
+    transform 600ms cubic-bezier(0, 0, 0.2, 1) 0ms,
+    filter 600ms cubic-bezier(0, 0, 0.2, 1) 0ms;
+  will-change: opacity, transform, filter;
 }
 
-@keyframes landing-hero-slow-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-    filter: blur(4px);
-  }
+.landing-h5-group[data-visible="true"] .landing-h5-pill {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  filter: blur(0px);
+  transition:
+    opacity 1200ms cubic-bezier(0, 0, 0.2, 1) 500ms,
+    transform 1200ms cubic-bezier(0, 0, 0.2, 1) 500ms,
+    filter 1200ms cubic-bezier(0, 0, 0.2, 1) 500ms;
+}
 
-  to {
-    opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
-  }
+/* CTA row: exact Hero 5 blur-in-lg (16px->0px), delay 1000ms, 1200ms ease-out */
+.landing-h5-group .landing-h5-cta {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+  filter: blur(16px);
+  transition:
+    opacity 600ms cubic-bezier(0, 0, 0.2, 1) 0ms,
+    transform 600ms cubic-bezier(0, 0, 0.2, 1) 0ms,
+    filter 600ms cubic-bezier(0, 0, 0.2, 1) 0ms;
+  will-change: opacity, transform, filter;
+}
+
+.landing-h5-group[data-visible="true"] .landing-h5-cta {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  filter: blur(0px);
+  transition:
+    opacity 1200ms cubic-bezier(0, 0, 0.2, 1) 1000ms,
+    transform 1200ms cubic-bezier(0, 0, 0.2, 1) 1000ms,
+    filter 1200ms cubic-bezier(0, 0, 0.2, 1) 1000ms;
+}
+
+/* Footer logo carousel: exact Hero 5 blur-in-lg (16px->0px) reveal matching header/hero */
+.landing-h5-group .landing-h5-footer-carousel {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+  filter: blur(16px);
+  transition:
+    opacity 600ms cubic-bezier(0, 0, 0.2, 1) 0ms,
+    transform 600ms cubic-bezier(0, 0, 0.2, 1) 0ms,
+    filter 600ms cubic-bezier(0, 0, 0.2, 1) 0ms;
+  will-change: opacity, transform, filter;
+}
+
+.landing-h5-group[data-visible="true"] .landing-h5-footer-carousel {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  filter: blur(0px);
+  transition:
+    opacity 1200ms cubic-bezier(0, 0, 0.2, 1) 700ms,
+    transform 1200ms cubic-bezier(0, 0, 0.2, 1) 700ms,
+    filter 1200ms cubic-bezier(0, 0, 0.2, 1) 700ms;
+}
+
+/* ── Exact Hero 7 3D dashboard entrance animation (1500ms ease-in-out, reversible) ── */
+.landing-h7-dashboard-enter {
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateZ(20px) translateY(-20px) translateX(20px) rotateX(-20deg);
+  transition:
+    opacity 1500ms ease-in-out,
+    filter 1500ms ease-in-out,
+    transform 1500ms ease-in-out;
+  will-change: opacity, filter, transform;
+}
+
+.landing-h7-dashboard-enter[data-visible="true"] {
+  opacity: 1;
+  filter: blur(0px);
+  transform: translateZ(0px) translateY(0px) translateX(0px) rotateX(0deg);
 }
 
 /* Full-bleed responsive 3D perspective plane */
@@ -875,7 +967,12 @@
 @media (prefers-reduced-motion: reduce) {
   .landing-nav-dropdown,
   .landing-reveal,
-  .landing-hero-slow,
+  .landing-h5-word,
+  .landing-h5-subtitle,
+  .landing-h5-pill,
+  .landing-h5-cta,
+  .landing-h5-footer-carousel,
+  .landing-h7-dashboard-enter,
   .landing-marquee {
     animation: none !important;
     transition: none !important;

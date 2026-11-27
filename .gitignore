@@ -36,6 +36,7 @@ htmlcov/
 *.log
 logs/
 graphify-out/
+.reanimate/
 
 # IDE & OS
 .vscode/
