@@ -905,6 +905,10 @@
   transform: translateZ(0px) translateY(0px) translateX(0px) rotateX(0deg);
 }
 
+.landing-h7-dashboard-enter[data-instant="true"] {
+  transition: none !important;
+}
+
 /* Full-bleed responsive 3D perspective plane */
 .landing-3d-plane {
   --stage-x: 4%;

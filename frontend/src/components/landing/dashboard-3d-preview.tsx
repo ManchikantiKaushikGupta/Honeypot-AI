@@ -117,11 +117,13 @@ function easeInOutCubic(t: number) {
 
 export function Dashboard3DPreview() {
   // Stage 1: Exact Hero 7 1500ms ease-in-out 3D pitch + blur(6px -> 0) + opacity(0 -> 1)
-  // Triggered on first scroll down, smoothly reverses when scrolling back up to top.
+  // Plays on scroll down from hero, resets silently once scrolled offscreen below,
+  // and replays fresh when scrolling back up from the bottom of the page.
   const [stageVisible, setStageVisible] = useState(false);
+  const [instantReset, setInstantReset] = useState(false);
 
-  // Stage 2: Smooth slow damped progress (0 -> 1) on second scroll down for dynamic
-  // KPI numbers, dual waveforms, donut arcs, and activity rows (reverses smoothly on scroll up).
+  // Stage 2: Smooth slow damped progress (0 -> 1) for dynamic KPI numbers,
+  // dual waveforms, donut arcs, and activity rows — replays cleanly from both directions.
   const [dataProgress, setDataProgress] = useState(0);
 
   const [liveDelta, setLiveDelta] = useState({
@@ -132,9 +134,13 @@ export function Dashboard3DPreview() {
     activeRow: 0,
   });
 
-  const targetScrollRef = useRef(0);
-  const smoothScrollRef = useRef(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const targetDataRef = useRef(0);
+  const smoothDataRef = useRef(0);
+  const enteredFromBelowRef = useRef(false);
+  const wasInstantResetRef = useRef(false);
   const rafRef = useRef<number | null>(null);
+  const replayRafRef = useRef<number | null>(null);
 
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia(
@@ -147,54 +153,143 @@ export function Dashboard3DPreview() {
       return;
     }
 
-    const computeStages = (scrollY: number) => {
-      const vh = Math.max(window.innerHeight, 600);
-
-      // Stage 1: Exact Hero 7 1500ms ease-in-out entrance triggered on first scroll,
-      // reverses smoothly when scrolling back near the top.
-      setStageVisible(scrollY > vh * 0.05);
-
-      // Stage 2: Slow, unhurried dynamic loading of numbers & graphs on second scroll
-      // (24% vh -> 76% vh), reversing smoothly when scrolling back up.
-      const rawData = clamp01((scrollY - vh * 0.24) / (vh * 0.52));
-      setDataProgress(easeInOutCubic(rawData));
+    const cancelReplayRaf = () => {
+      if (replayRafRef.current !== null) {
+        cancelAnimationFrame(replayRafRef.current);
+        replayRafRef.current = null;
+      }
     };
 
-    const tick = () => {
-      const diff = targetScrollRef.current - smoothScrollRef.current;
-      if (Math.abs(diff) < 0.3) {
-        smoothScrollRef.current = targetScrollRef.current;
-        computeStages(smoothScrollRef.current);
+    const tickData = () => {
+      const diff = targetDataRef.current - smoothDataRef.current;
+      if (Math.abs(diff) < 0.0015) {
+        smoothDataRef.current = targetDataRef.current;
+        setDataProgress(easeInOutCubic(smoothDataRef.current));
         rafRef.current = null;
         return;
       }
 
       // Slower, weightier damping factor (0.065) for a premium liquid-smooth feel
-      smoothScrollRef.current += diff * 0.065;
-      computeStages(smoothScrollRef.current);
-      rafRef.current = requestAnimationFrame(tick);
+      smoothDataRef.current += diff * 0.065;
+      setDataProgress(easeInOutCubic(smoothDataRef.current));
+      rafRef.current = requestAnimationFrame(tickData);
     };
 
-    const onScroll = () => {
-      targetScrollRef.current = window.scrollY;
-      // Trigger Stage 1 immediately on crossing threshold so the 1500ms CSS ease-in-out starts cleanly
-      const vh = Math.max(window.innerHeight, 600);
-      setStageVisible(window.scrollY > vh * 0.05);
-
+    const scheduleDataTick = () => {
       if (rafRef.current === null) {
-        rafRef.current = requestAnimationFrame(tick);
+        rafRef.current = requestAnimationFrame(tickData);
       }
     };
 
-    targetScrollRef.current = window.scrollY;
-    smoothScrollRef.current = window.scrollY;
-    computeStages(window.scrollY);
+    const evaluate = () => {
+      const el = containerRef.current;
+      if (!el) return;
 
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
+      const vh = Math.max(window.innerHeight, 600);
+      const scrollY = window.scrollY;
+      const rect = el.getBoundingClientRect();
+
+      // Case 1: Completely scrolled past below (user is in Scroll Text Reveal or Footer).
+      // Instantly reset offscreen so scrolling back up always replays the full 3D + data entrance.
+      if (rect.bottom <= 16) {
+        cancelReplayRaf();
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        enteredFromBelowRef.current = true;
+        wasInstantResetRef.current = true;
+        targetDataRef.current = 0;
+        smoothDataRef.current = 0;
+        setInstantReset(true);
+        setStageVisible(false);
+        setDataProgress(0);
+        setLiveDelta({
+          sessions: 0,
+          active: 0,
+          commands: 0,
+          threats: 0,
+          activeRow: 0,
+        });
+        return;
+      }
+
+      // Case 2: Near the top hero — reverse cleanly as before.
+      if (scrollY <= vh * 0.05) {
+        cancelReplayRaf();
+        enteredFromBelowRef.current = false;
+        wasInstantResetRef.current = false;
+        setInstantReset(false);
+        setStageVisible(false);
+        targetDataRef.current = 0;
+        scheduleDataTick();
+        return;
+      }
+
+      // Case 3: Re-entering from the bottom of the page (scrolling up into the dashboard).
+      if (enteredFromBelowRef.current) {
+        const revealThreshold = vh * 0.14;
+        if (rect.bottom <= revealThreshold) {
+          // Re-arm transitions while still hidden in the tiny entry buffer
+          if (wasInstantResetRef.current) {
+            wasInstantResetRef.current = false;
+            setInstantReset(false);
+          }
+          setStageVisible(false);
+          targetDataRef.current = 0;
+          return;
+        }
+
+        // Trigger the full 1500ms ease-in-out 3D pitch + blur-to-sharp entrance!
+        if (wasInstantResetRef.current) {
+          wasInstantResetRef.current = false;
+          setInstantReset(false);
+          cancelReplayRaf();
+          // Ensure one frame paints with transitions enabled at data-visible="false"
+          // before flipping to "true" (handles fast wheel jumps cleanly).
+          replayRafRef.current = requestAnimationFrame(() => {
+            replayRafRef.current = requestAnimationFrame(() => {
+              replayRafRef.current = null;
+              setStageVisible(true);
+            });
+          });
+        } else {
+          setStageVisible(true);
+        }
+
+        const span = Math.max(240, Math.min(rect.height, vh) * 0.56);
+        const rawFromBelow = clamp01((rect.bottom - revealThreshold) / span);
+        targetDataRef.current = rawFromBelow;
+        scheduleDataTick();
+
+        // Once fully loaded in view, hand off seamlessly to normal scroll-up-to-hero tracking
+        // (both formulas equal 1.0 here, so the handoff is completely continuous).
+        if (rawFromBelow >= 0.99 && scrollY >= vh * 0.76) {
+          enteredFromBelowRef.current = false;
+        }
+        return;
+      }
+
+      // Case 4: Normal scroll down from hero (or scrolling back up toward hero).
+      if (wasInstantResetRef.current) {
+        wasInstantResetRef.current = false;
+        setInstantReset(false);
+      }
+      setStageVisible(true);
+
+      const rawData = clamp01((scrollY - vh * 0.24) / (vh * 0.52));
+      targetDataRef.current = rawData;
+      scheduleDataTick();
+    };
+
+    evaluate();
+
+    window.addEventListener("scroll", evaluate, { passive: true });
+    window.addEventListener("resize", evaluate, { passive: true });
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scroll", evaluate);
+      window.removeEventListener("resize", evaluate);
+      cancelReplayRaf();
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
       }
@@ -286,10 +381,11 @@ export function Dashboard3DPreview() {
 
   return (
     <div
+      ref={containerRef}
       aria-label="Honeypot AI SOC Dashboard 3D Preview"
       className="relative z-10 -mt-8 w-full overflow-hidden select-none sm:-mt-10 md:-mt-14"
     >
-      {/* Full-bleed clipped stage — overflow-hidden guarantees ZERO bleed into the LogoCloud below */}
+      {/* Full-bleed clipped stage — overflow-hidden guarantees ZERO bleed into sections below */}
       <div
         className="relative mx-auto h-[540px] w-full max-w-[1800px] overflow-hidden sm:h-[660px] md:h-[780px] lg:h-[880px]"
         style={{
@@ -307,16 +403,20 @@ export function Dashboard3DPreview() {
           {/* Outer dark double-bezel window frame — fades smoothly with Stage 1 so scrollY=0 is spotless */}
           <div
             className={cn(
-              "w-[1400px] rounded-2xl border border-border/85 bg-sidebar/95 p-2 shadow-[0_40px_110px_-20px_rgba(0,0,0,0.9)] ring-1 ring-foreground/[0.06] transition-opacity duration-[1500ms] ease-in-out",
+              "w-[1400px] rounded-2xl border border-border/85 bg-sidebar/95 p-2 shadow-[0_40px_110px_-20px_rgba(0,0,0,0.9)] ring-1 ring-foreground/[0.06] ease-in-out",
+              instantReset
+                ? "transition-none"
+                : "transition-opacity duration-[1500ms]",
               stageVisible ? "opacity-100" : "opacity-0"
             )}
           >
             {/* EXACT Hero 7 inner dashboard entrance layer:
                 1500ms ease-in-out: opacity 0->1, blur(6px)->0px,
                 translateZ(20px) translateY(-20px) translateX(20px) rotateX(-20deg) -> identity,
-                100% reversible on scroll up! */}
+                replays cleanly from both hero scroll-down AND bottom-of-page scroll-up! */}
             <div
               data-visible={stageVisible}
+              data-instant={instantReset || undefined}
               className="landing-h7-dashboard-enter flex h-[820px] w-full overflow-hidden rounded-xl border border-border/75 bg-sidebar text-left"
             >
               {/* ── LEFT SIDEBAR ── */}
