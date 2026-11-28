@@ -32,6 +32,8 @@ export interface DrumskinGridProps {
   breathing?: boolean;
   /** Damped harmonic scroll lag */
   scroll?: boolean;
+  /** Base grid cell size in px (default 20; scales up on ultrawide screens) */
+  gridSize?: number;
   /** Optional custom palette override */
   palette?: DrumskinPalette;
 }
@@ -153,6 +155,7 @@ interface EngineOptions {
   intro: boolean;
   breathing: boolean;
   scroll: boolean;
+  gridSize: number;
   palette: DrumskinPalette;
 }
 
@@ -166,8 +169,9 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-function gridPitch(width: number): number {
-  return width >= 3841 ? 32 : width >= 2561 ? 26 : 20;
+function gridPitch(width: number, baseSize = 20): number {
+  const scale = width >= 3841 ? 1.6 : width >= 2561 ? 1.3 : 1;
+  return Math.round(clamp(baseSize, 12, 80) * scale);
 }
 
 function areaScale(width: number, height: number): number {
@@ -360,7 +364,11 @@ class DrumskinEngine {
     if (this.dead) return;
     const prev = this.opts;
     this.opts = next;
-    if (next.calm !== prev.calm) this.computeWeights();
+    if (next.gridSize !== prev.gridSize) {
+      this.build();
+    } else if (next.calm !== prev.calm) {
+      this.computeWeights();
+    }
     if (next.scroll !== prev.scroll) {
       this.prevTop = null;
       this.syncScroll();
@@ -410,7 +418,7 @@ class DrumskinEngine {
   private build(): void {
     const W = this.W;
     const H = this.H;
-    const s = gridPitch(W);
+    const s = gridPitch(W, this.opts.gridSize);
     const halfCols = Math.ceil(W / (2 * s)) + 1;
     const halfRows = Math.ceil(H / (2 * s)) + 1;
     const cols = 2 * halfCols + 1;
@@ -747,7 +755,8 @@ class DrumskinEngine {
       strike.age += dt;
 
       if (frac > 0) {
-        const sigmaCells = PARAMS.strikeSigma / s;
+        const sigmaPx = Math.max(PARAMS.strikeSigma, s * 1.4);
+        const sigmaCells = sigmaPx / s;
         const radius = Math.ceil(sigmaCells * 3.2);
         const cx = (strike.x - this.ox) / s;
         const cy = (strike.y - this.oy) / s;
@@ -1359,6 +1368,7 @@ export function DrumskinGrid({
   intro = true,
   breathing = true,
   scroll = true,
+  gridSize = 20,
   palette,
 }: DrumskinGridProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -1369,6 +1379,7 @@ export function DrumskinGrid({
   const normalizedStrength = clamp(strength, 0, 100) / 100;
   const normalizedSpeed = clamp(speed, 0, 100) / 100;
   const normalizedOpening = clamp(opening, 0, 160);
+  const normalizedGridSize = clamp(gridSize, 12, 80);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -1386,6 +1397,7 @@ export function DrumskinGrid({
       intro,
       breathing,
       scroll,
+      gridSize: normalizedGridSize,
       palette: getPalette(),
     });
     engineRef.current = engine;
@@ -1402,6 +1414,7 @@ export function DrumskinGrid({
           intro,
           breathing,
           scroll,
+          gridSize: normalizedGridSize,
           palette: getPalette(),
         });
       });
@@ -1432,6 +1445,7 @@ export function DrumskinGrid({
       intro,
       breathing,
       scroll,
+      gridSize: normalizedGridSize,
       palette: palette ?? DEFAULT_PALETTES[resolveTheme(theme, root.ownerDocument)],
     });
   }, [
@@ -1442,6 +1456,7 @@ export function DrumskinGrid({
     intro,
     breathing,
     scroll,
+    normalizedGridSize,
     palette,
     theme,
   ]);
@@ -1450,6 +1465,7 @@ export function DrumskinGrid({
     <div
       ref={rootRef}
       data-drumskin-root=""
+      style={{ "--ds-base-s": `${normalizedGridSize}px` } as React.CSSProperties}
       className={cn("ds-root", className)}
     >
       {/* Static CSS dot+line grid fallback (instant first paint & prefers-reduced-motion) */}

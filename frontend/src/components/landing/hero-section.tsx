@@ -55,9 +55,10 @@ export function HeroSection() {
 
   return (
     <section className="relative w-full overflow-x-clip">
-      {/* Centered Hero Viewport with interactive WebGL Drumskin grid & framing rails */}
+      {/* Centered Hero Viewport with interactive WebGL Drumskin grid */}
       <DrumskinGrid
         calm
+        gridSize={32}
         strength={75}
         speed={40}
         opening={70}
@@ -66,16 +67,6 @@ export function HeroSection() {
         scroll
         className="flex min-h-[calc(100svh-4rem)] w-full flex-col items-center justify-center"
       >
-        {/* Exact Hero 5 framing vertical guide rails (left & right container boundaries) */}
-        <div
-          aria-hidden="true"
-          data-hero-rails=""
-          className="pointer-events-none absolute inset-0 mx-auto hidden h-full w-full max-w-6xl md:block"
-        >
-          <div className="mask-[linear-gradient(to_bottom,transparent,black,transparent)] absolute inset-y-0 left-0 z-10 h-full w-px bg-foreground/20" />
-          <div className="mask-[linear-gradient(to_bottom,transparent,black,transparent)] absolute inset-y-0 right-0 z-10 h-full w-px bg-foreground/20" />
-        </div>
-
         {/* Centered editorial hero stack — reversible slow blur-to-sharp choreography */}
         <div
           data-visible={heroVisible}
@@ -150,7 +141,7 @@ export function HeroSection() {
             <Button
               size="lg"
               variant="outline"
-              className="h-10 rounded-full border-border bg-card px-5 text-sm font-medium text-foreground hover:bg-muted"
+              className="h-10 rounded-full px-5 text-sm font-medium text-foreground"
               render={<Link href="/monitoring" />}
             >
               <Terminal data-icon="inline-start" />
