@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Search, TerminalSquare } from "lucide-react";
 import {
@@ -34,7 +34,7 @@ import {
   TableSkeleton,
 } from "@/components/dashboard/state-panels";
 import { SessionDetailView } from "@/components/sessions/session-detail-view";
-import { ApiError, listSessions } from "@/lib/api";
+import { ApiError, getCachedValue, listSessions } from "@/lib/api";
 import type { SessionInfo } from "@/types/api";
 import { useSoc } from "@/components/layout/soc-provider";
 import { formatRelativeTime, formatTimestamp } from "@/lib/utils/format";
@@ -45,19 +45,25 @@ export function SessionsExplorerView() {
   const querySession = searchParams.get("session");
   const { refreshToken } = useSoc();
 
-  const [sessions, setSessions] = useState<SessionInfo[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(querySession);
+  const initialSessions = getCachedValue<SessionInfo[]>("sessions:list");
+  const [sessions, setSessions] = useState<SessionInfo[]>(
+    () => initialSessions ?? []
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => querySession || initialSessions?.[0]?.session_id || null
+  );
   const [searchTerm, setSearchTerm] = useState("");
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [activityFilter, setActivityFilter] = useState<"all" | "active" | "empty">(
     "all"
   );
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialSessions);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchSessions = useCallback(async (signal?: AbortSignal) => {
+  const fetchSessions = useCallback(async (signal?: AbortSignal, forceRefresh = false) => {
     setError(null);
     try {
-      const list = await listSessions(signal);
+      const list = await listSessions(signal, forceRefresh);
       setSessions(list);
       setSelectedId((current) => {
         if (querySession && list.some((s) => s.session_id === querySession)) {
@@ -82,8 +88,7 @@ export function SessionsExplorerView() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    fetchSessions(controller.signal);
+    fetchSessions(controller.signal, refreshToken > 0);
     return () => controller.abort();
   }, [fetchSessions, refreshToken]);
 
@@ -94,7 +99,7 @@ export function SessionsExplorerView() {
   }, [querySession]);
 
   const filteredSessions = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
+    const q = deferredSearchTerm.trim().toLowerCase();
     return sessions.filter((s) => {
       if (activityFilter === "active" && s.command_count === 0) return false;
       if (activityFilter === "empty" && s.command_count > 0) return false;
@@ -106,7 +111,7 @@ export function SessionsExplorerView() {
         s.cwd.toLowerCase().includes(q)
       );
     });
-  }, [sessions, searchTerm, activityFilter]);
+  }, [sessions, deferredSearchTerm, activityFilter]);
 
   const selectedSession = useMemo(
     () => sessions.find((s) => s.session_id === selectedId) ?? null,
@@ -161,8 +166,8 @@ export function SessionsExplorerView() {
                   {activityFilter === "all"
                     ? "All Sessions"
                     : activityFilter === "active"
-                    ? "With Commands"
-                    : "Empty (0 cmds)"}
+                      ? "With Commands"
+                      : "Empty (0 cmds)"}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent align="end">

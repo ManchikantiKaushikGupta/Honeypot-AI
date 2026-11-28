@@ -7,11 +7,30 @@ export const TIME_RANGE_OPTIONS: Array<{ value: TimeRangeValue; label: string }>
   { value: "all", label: "All recorded" },
 ];
 
-export function getTimeRangeCutoff(range: TimeRangeValue): Date | null {
+const TIMESTAMP_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "2-digit",
+  year: "numeric",
+});
+
+export function getTimeRangeCutoffMs(range: TimeRangeValue): number | null {
   if (range === "all") return null;
-  const now = Date.now();
   const hours = range === "24h" ? 24 : range === "7d" ? 24 * 7 : 24 * 30;
-  return new Date(now - hours * 3600 * 1000);
+  return Date.now() - hours * 3600 * 1000;
+}
+
+export function getTimeRangeCutoff(range: TimeRangeValue): Date | null {
+  const cutoffMs = getTimeRangeCutoffMs(range);
+  return cutoffMs === null ? null : new Date(cutoffMs);
 }
 
 export function isWithinTimeRange(
@@ -20,36 +39,25 @@ export function isWithinTimeRange(
 ): boolean {
   if (range === "all") return true;
   if (!isoTimestamp) return false;
-  const parsed = new Date(isoTimestamp);
-  if (Number.isNaN(parsed.getTime())) return false;
-  const cutoff = getTimeRangeCutoff(range);
-  if (!cutoff) return true;
-  return parsed >= cutoff;
+  const parsedMs = Date.parse(isoTimestamp);
+  if (Number.isNaN(parsedMs)) return false;
+  const cutoffMs = getTimeRangeCutoffMs(range);
+  if (cutoffMs === null) return true;
+  return parsedMs >= cutoffMs;
 }
 
 export function formatTimestamp(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso.slice(0, 19);
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).format(d);
+  return TIMESTAMP_FORMATTER.format(d);
 }
 
 export function formatShortDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "2-digit",
-    year: "numeric",
-  }).format(d);
+  return SHORT_DATE_FORMATTER.format(d);
 }
 
 export function formatRelativeTime(iso: string | null | undefined): string {

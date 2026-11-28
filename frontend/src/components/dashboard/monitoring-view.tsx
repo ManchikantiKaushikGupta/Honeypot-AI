@@ -43,11 +43,11 @@ import {
 } from "@/components/ui/transitions";
 import {
   ApiError,
-  getSessionCommands,
-  listSessions,
+  getCachedValue,
+  getMonitoringSnapshot,
 } from "@/lib/api";
 import type {
-  SessionCommandRecord,
+  MonitoringSnapshotResponse,
   SessionInfo,
   TerminalResponse,
 } from "@/types/api";
@@ -77,10 +77,38 @@ interface LiveFeedEvent {
 
 const POLL_INTERVAL_MS = 5000;
 
+function mapSnapshotEvents(
+  snapshot: MonitoringSnapshotResponse | undefined
+): LiveFeedEvent[] {
+  if (!snapshot) return [];
+  return snapshot.recent_commands.map((c) => ({
+    key: `db-${c.session_id}-${c.id}`,
+    sessionId: c.session_id,
+    command: c.command,
+    output: c.response,
+    timestamp: c.timestamp,
+    category: c.attack_category,
+    categoryLabel: c.attack_label,
+    confidence: c.classification_confidence,
+    method: c.classification_method,
+    handledBy: c.handled_by,
+    isInjection: Boolean(c.is_injection),
+    securityFlags: c.is_injection ? ["prompt_injection_detected"] : [],
+    hasRag: false,
+  }));
+}
+
 export function MonitoringView() {
   const { refreshToken } = useSoc();
-  const [sessions, setSessions] = useState<SessionInfo[]>([]);
-  const [polledEvents, setPolledEvents] = useState<LiveFeedEvent[]>([]);
+  const initialSnapshot = getCachedValue<MonitoringSnapshotResponse>(
+    "monitoring:snapshot:60"
+  );
+  const [sessions, setSessions] = useState<SessionInfo[]>(
+    () => initialSnapshot?.sessions ?? []
+  );
+  const [polledEvents, setPolledEvents] = useState<LiveFeedEvent[]>(() =>
+    mapSnapshotEvents(initialSnapshot)
+  );
   const [liveTerminalEvents, setLiveTerminalEvents] = useState<LiveFeedEvent[]>(
     []
   );
@@ -89,7 +117,7 @@ export function MonitoringView() {
   >(undefined);
   const [pollingEnabled, setPollingEnabled] = useState(true);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialSnapshot);
   const [error, setError] = useState<string | null>(null);
 
   const inFlightRef = useRef(false);
@@ -98,50 +126,11 @@ export function MonitoringView() {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     try {
-      const sessList = await listSessions(signal);
-      setSessions(sessList);
+      const snapshot = await getMonitoringSnapshot(60, signal);
+      if (signal?.aborted) return;
+      setSessions(snapshot.sessions);
+      setPolledEvents(mapSnapshotEvents(snapshot));
       setError(null);
-
-      const recentSessions = sessList
-        .filter((s) => s.command_count > 0)
-        .slice(0, 12);
-
-      const results = await Promise.allSettled(
-        recentSessions.map((s) =>
-          getSessionCommands(s.session_id, signal).then((cmds) => ({
-            sessionId: s.session_id,
-            cmds,
-          }))
-        )
-      );
-
-      const aggregated: LiveFeedEvent[] = [];
-      for (const r of results) {
-        if (r.status !== "fulfilled") continue;
-        const { sessionId, cmds } = r.value;
-        for (const c of cmds as SessionCommandRecord[]) {
-          aggregated.push({
-            key: `db-${sessionId}-${c.id}`,
-            sessionId,
-            command: c.command,
-            output: c.response,
-            timestamp: c.timestamp,
-            category: c.attack_category,
-            categoryLabel: c.attack_label,
-            confidence: c.classification_confidence,
-            method: c.classification_method,
-            handledBy: c.handled_by,
-            isInjection: Boolean(c.is_injection),
-            securityFlags: c.is_injection ? ["prompt_injection_detected"] : [],
-            hasRag: false,
-          });
-        }
-      }
-
-      aggregated.sort((a, b) =>
-        (b.timestamp || "").localeCompare(a.timestamp || "")
-      );
-      setPolledEvents(aggregated.slice(0, 60));
       setLastSyncedAt(new Date().toISOString());
     } catch (err) {
       if (signal?.aborted) return;
@@ -165,12 +154,23 @@ export function MonitoringView() {
     }
 
     const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
       pollTelemetry(controller.signal);
     }, POLL_INTERVAL_MS);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        pollTelemetry(controller.signal);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       controller.abort();
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [pollTelemetry, pollingEnabled, refreshToken]);
 

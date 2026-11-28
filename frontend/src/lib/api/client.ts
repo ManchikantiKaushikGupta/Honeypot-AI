@@ -1,3 +1,10 @@
+import { invalidateApiCache } from "./cache";
+
+const READ_ONLY_POST_ENDPOINTS = new Set([
+  "/classification/classify",
+  "/memory/retrieve",
+]);
+
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -36,7 +43,11 @@ export async function apiRequest<T>(
   const url = `${getApiBaseUrl()}${normalizedEndpoint}`;
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
 
   const onExternalAbort = () => controller.abort();
   if (signal) {
@@ -79,12 +90,19 @@ export async function apiRequest<T>(
       throw new ApiError(response.status, detail, unreachable);
     }
 
+    if (method === "POST" && !READ_ONLY_POST_ENDPOINTS.has(normalizedEndpoint)) {
+      invalidateApiCache();
+    }
+
     return parsed as T;
   } catch (error) {
     if (error instanceof ApiError) {
       throw error;
     }
     if (error instanceof Error && error.name === "AbortError") {
+      if (signal?.aborted && !timedOut) {
+        throw new ApiError(0, "Request aborted", false);
+      }
       throw new ApiError(504, "Request timed out while waiting for the backend.", false);
     }
     throw new ApiError(

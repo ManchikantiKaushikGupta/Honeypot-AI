@@ -11,6 +11,35 @@ const THEMES = { light: "", dark: ".dark" } as const
 const INITIAL_DIMENSION = { width: 320, height: 200 } as const
 type TooltipNameType = number | string
 
+/**
+ * Shared slow, subtle, synchronized chart animation settings.
+ * - `animationBegin: 60` overrides Recharts' default 400ms delay on <Pie>
+ *   so Area, Pie, and Bar charts on the same dashboard start in lockstep.
+ * - `animationDuration: 1500` delivers an unhurried, subtle draw/sweep.
+ * - `animationEasing: "ease-out"` maps to cubic-bezier(0.42, 0, 0.58, 1)
+ *   in Recharts 3.x (smooth ease-in-out: gentle start, soft settle).
+ */
+const CHART_ANIMATION = {
+  animationBegin: 60,
+  animationDuration: 1500,
+  animationEasing: "ease-out",
+} as const
+
+/**
+ * Preserves array reference identity when serialized contents are unchanged,
+ * preventing background SWR revalidations from interrupting in-flight Recharts animations.
+ */
+function useStableChartData<T>(data: T[]): T[] {
+  const ref = React.useRef<{ serialized: string; value: T[] } | null>(null)
+  const serialized = React.useMemo(() => JSON.stringify(data), [data])
+
+  if (ref.current === null || ref.current.serialized !== serialized) {
+    ref.current = { serialized, value: data }
+  }
+
+  return ref.current.value
+}
+
 export type ChartConfig = Record<
   string,
   {
@@ -57,27 +86,67 @@ function ChartContainer({
 }) {
   const uniqueId = React.useId()
   const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`
-  const [mounted, setMounted] = React.useState(false)
+  const containerRef = React.useRef<HTMLDivElement>(null)
+  const [measuredDimension, setMeasuredDimension] = React.useState<{
+    width: number
+    height: number
+  } | null>(null)
 
-  React.useEffect(() => {
-    setMounted(true)
-  }, [])
+  React.useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+
+    const commitSize = (width: number, height: number) => {
+      const w = Math.round(width)
+      const h = Math.round(height)
+      if (w > 0 && h > 0) {
+        setMeasuredDimension((prev) =>
+          prev && prev.width === w && prev.height === h
+            ? prev
+            : { width: w, height: h }
+        )
+        return true
+      }
+      return false
+    }
+
+    const rect = el.getBoundingClientRect()
+    if (commitSize(rect.width, rect.height)) {
+      return
+    }
+
+    if (typeof ResizeObserver === "undefined") {
+      setMeasuredDimension(initialDimension)
+      return
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (!entry) return
+      if (commitSize(entry.contentRect.width, entry.contentRect.height)) {
+        observer.disconnect()
+      }
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [initialDimension])
 
   return (
     <ChartContext.Provider value={{ config }}>
       <div
+        ref={containerRef}
         data-slot="chart"
         data-chart={chartId}
         className={cn(
-          "flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden",
+          "t-chart-surface flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden",
           className
         )}
         {...props}
       >
         <ChartStyle id={chartId} config={config} />
-        {mounted ? (
+        {measuredDimension ? (
           <RechartsPrimitive.ResponsiveContainer
-            initialDimension={initialDimension}
+            initialDimension={measuredDimension}
           >
             {children}
           </RechartsPrimitive.ResponsiveContainer>
@@ -106,13 +175,13 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
             ([theme, prefix]) => `
 ${prefix} [data-chart=${id}] {
 ${colorConfig
-  .map(([key, itemConfig]) => {
-    const color =
-      itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ??
-      itemConfig.color
-    return color ? `  --color-${key}: ${color};` : null
-  })
-  .join("\n")}
+                .map(([key, itemConfig]) => {
+                  const color =
+                    itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ??
+                    itemConfig.color
+                  return color ? `  --color-${key}: ${color};` : null
+                })
+                .join("\n")}
 }
 `
           )
@@ -346,8 +415,8 @@ function getPayloadConfigFromPayload(
 
   const payloadPayload =
     "payload" in payload &&
-    typeof payload.payload === "object" &&
-    payload.payload !== null
+      typeof payload.payload === "object" &&
+      payload.payload !== null
       ? payload.payload
       : undefined
 
@@ -372,10 +441,12 @@ function getPayloadConfigFromPayload(
 }
 
 export {
+  CHART_ANIMATION,
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
   ChartLegend,
   ChartLegendContent,
   ChartStyle,
+  useStableChartData,
 }

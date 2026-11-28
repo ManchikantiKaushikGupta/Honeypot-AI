@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Brain,
   Database,
@@ -217,18 +217,28 @@ export function MemoryView() {
     }
   };
 
+  const deferredFilterQuery = useDeferredValue(filterQuery);
+
+  const indexedRecords = useMemo(
+    () =>
+      records.map((r) => ({
+        record: r,
+        searchable: `${r.id}\n${r.document}\n${JSON.stringify(r.metadata || {})}`.toLowerCase(),
+      })),
+    [records]
+  );
+
   const filteredRecords = useMemo(() => {
-    const q = filterQuery.trim().toLowerCase();
+    const q = deferredFilterQuery.trim().toLowerCase();
     if (!q) return records;
-    return records.filter((r) => {
-      const metaText = JSON.stringify(r.metadata || {}).toLowerCase();
-      return (
-        r.id.toLowerCase().includes(q) ||
-        r.document.toLowerCase().includes(q) ||
-        metaText.includes(q)
-      );
-    });
-  }, [records, filterQuery]);
+    const out: KnowledgeItemResponse[] = [];
+    for (let i = 0; i < indexedRecords.length; i += 1) {
+      if (indexedRecords[i].searchable.includes(q)) {
+        out.push(indexedRecords[i].record);
+      }
+    }
+    return out;
+  }, [records, indexedRecords, deferredFilterQuery]);
 
   return (
     <div className="space-y-5">
@@ -463,248 +473,248 @@ export function MemoryView() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-                <form onSubmit={handleAddKnowledge} noValidate className="space-y-3.5 text-xs">
-                  <div className={cn("t-input-wrap space-y-1.5", fieldError === "id" && "is-error")}>
-                    <label className="font-medium text-foreground" htmlFor="kb-id">
-                      Knowledge ID
-                    </label>
-                    <Input
-                      ref={idInputRef}
-                      id="kb-id"
-                      value={docId}
-                      onChange={(e) => {
-                        setDocId(e.target.value);
-                        if (fieldError === "id") setFieldError(null);
-                      }}
-                      placeholder="e.g. ATTACK-CUSTOM-001"
-                      className={cn(
-                        "t-input h-9 font-mono text-xs",
-                        fieldError === "id" && "is-error border-red-500/60"
-                      )}
-                      required
-                    />
-                  </div>
+            <form onSubmit={handleAddKnowledge} noValidate className="space-y-3.5 text-xs">
+              <div className={cn("t-input-wrap space-y-1.5", fieldError === "id" && "is-error")}>
+                <label className="font-medium text-foreground" htmlFor="kb-id">
+                  Knowledge ID
+                </label>
+                <Input
+                  ref={idInputRef}
+                  id="kb-id"
+                  value={docId}
+                  onChange={(e) => {
+                    setDocId(e.target.value);
+                    if (fieldError === "id") setFieldError(null);
+                  }}
+                  placeholder="e.g. ATTACK-CUSTOM-001"
+                  className={cn(
+                    "t-input h-9 font-mono text-xs",
+                    fieldError === "id" && "is-error border-red-500/60"
+                  )}
+                  required
+                />
+              </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="space-y-1.5">
-                      <label className="font-medium text-foreground">Category</label>
-                      <Select
-                        value={metaCategory}
-                        onValueChange={(v) => v && setMetaCategory(v)}
-                      >
-                        <SelectTrigger className="h-8 w-full text-xs" size="sm">
-                          <SelectValue>{metaCategory.replace(/_/g, " ")}</SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {[
-                            "reconnaissance",
-                            "enumeration",
-                            "credential_access",
-                            "privilege_escalation",
-                            "payload_delivery",
-                            "execution",
-                            "persistence",
-                            "defense_evasion",
-                            "lateral_movement",
-                            "exfiltration",
-                            "prompt_injection",
-                          ].map((cat) => (
-                            <SelectItem key={cat} value={cat}>
-                              {cat.replace(/_/g, " ")}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label className="font-medium text-foreground">Category</label>
+                  <Select
+                    value={metaCategory}
+                    onValueChange={(v) => v && setMetaCategory(v)}
+                  >
+                    <SelectTrigger className="h-8 w-full text-xs" size="sm">
+                      <SelectValue>{metaCategory.replace(/_/g, " ")}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[
+                        "reconnaissance",
+                        "enumeration",
+                        "credential_access",
+                        "privilege_escalation",
+                        "payload_delivery",
+                        "execution",
+                        "persistence",
+                        "defense_evasion",
+                        "lateral_movement",
+                        "exfiltration",
+                        "prompt_injection",
+                      ].map((cat) => (
+                        <SelectItem key={cat} value={cat}>
+                          {cat.replace(/_/g, " ")}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-                    <div className="space-y-1.5">
-                      <label className="font-medium text-foreground">
-                        Threat Level
-                      </label>
-                      <Select
-                        value={metaThreatLevel}
-                        onValueChange={(v) => v && setMetaThreatLevel(v)}
-                      >
-                        <SelectTrigger className="h-8 w-full text-xs" size="sm">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((lvl) => (
-                            <SelectItem key={lvl} value={lvl}>
-                              {lvl}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                <div className="space-y-1.5">
+                  <label className="font-medium text-foreground">
+                    Threat Level
+                  </label>
+                  <Select
+                    value={metaThreatLevel}
+                    onValueChange={(v) => v && setMetaThreatLevel(v)}
+                  >
+                    <SelectTrigger className="h-8 w-full text-xs" size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((lvl) => (
+                        <SelectItem key={lvl} value={lvl}>
+                          {lvl}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-                    <div className="space-y-1.5">
-                      <label
-                        className="font-medium text-foreground"
-                        htmlFor="kb-tech"
-                      >
-                        MITRE ID (opt)
-                      </label>
-                      <Input
-                        id="kb-tech"
-                        value={metaTechnique}
-                        onChange={(e) => setMetaTechnique(e.target.value)}
-                        placeholder="T1548.003"
-                        className="h-8 font-mono text-xs"
-                      />
-                    </div>
-                  </div>
+                <div className="space-y-1.5">
+                  <label
+                    className="font-medium text-foreground"
+                    htmlFor="kb-tech"
+                  >
+                    MITRE ID (opt)
+                  </label>
+                  <Input
+                    id="kb-tech"
+                    value={metaTechnique}
+                    onChange={(e) => setMetaTechnique(e.target.value)}
+                    placeholder="T1548.003"
+                    className="h-8 font-mono text-xs"
+                  />
+                </div>
+              </div>
 
-                    <div className={cn("t-input-wrap space-y-1.5", fieldError === "doc" && "is-error")}>
-                      <label className="font-medium text-foreground" htmlFor="kb-doc">
-                        Curated Intelligence Content
-                      </label>
-                      <textarea
-                        ref={docInputRef}
-                        id="kb-doc"
-                        value={documentText}
-                        onChange={(e) => {
-                          setDocumentText(e.target.value);
-                          if (fieldError === "doc") setFieldError(null);
-                        }}
-                        rows={4}
-                        placeholder="Describe the attack pattern, observed command sequence, MITRE context, or recommended deception response strategy..."
-                        className={cn(
-                          "t-input w-full rounded-lg border border-input bg-background/80 px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-                          fieldError === "doc" && "is-error border-red-500/60"
-                        )}
-                        required
-                      />
-                    </div>
+              <div className={cn("t-input-wrap space-y-1.5", fieldError === "doc" && "is-error")}>
+                <label className="font-medium text-foreground" htmlFor="kb-doc">
+                  Curated Intelligence Content
+                </label>
+                <textarea
+                  ref={docInputRef}
+                  id="kb-doc"
+                  value={documentText}
+                  onChange={(e) => {
+                    setDocumentText(e.target.value);
+                    if (fieldError === "doc") setFieldError(null);
+                  }}
+                  rows={4}
+                  placeholder="Describe the attack pattern, observed command sequence, MITRE context, or recommended deception response strategy..."
+                  className={cn(
+                    "t-input w-full rounded-lg border border-input bg-background/80 px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                    fieldError === "doc" && "is-error border-red-500/60"
+                  )}
+                  required
+                />
+              </div>
 
-                    {formFeedback && (
-                      <div
-                        className={cn(
-                          "t-content-reveal flex items-start gap-2 rounded-xl border p-3 text-xs",
-                          formFeedback.type === "success"
-                            ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
-                            : "border-red-500/35 bg-red-500/10 text-red-300"
-                        )}
-                      >
-                        {formFeedback.type === "success" ? (
+              {formFeedback && (
+                <div
+                  className={cn(
+                    "t-content-reveal flex items-start gap-2 rounded-xl border p-3 text-xs",
+                    formFeedback.type === "success"
+                      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                      : "border-red-500/35 bg-red-500/10 text-red-300"
+                  )}
+                >
+                  {formFeedback.type === "success" ? (
                     <SuccessCheck
                       triggerKey={formFeedback.text}
                       className="mt-0.5 shrink-0 text-emerald-400"
                     />
-                        ) : (
-                          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                        )}
-                        <span>{formFeedback.text}</span>
-                      </div>
-                    )}
-
-                    <Button
-                      type="submit"
-                      className="w-full"
-                      size="sm"
-                      disabled={submitting}
-                    >
-                      {submitting ? (
-                        <>
-                          <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                          <ShimmerText text="Saving to ChromaDB..." />
-                        </>
-                      ) : (
-                        <>
-                          <Database className="mr-1.5 size-3.5" />
-                          Persist Curated Record
-                        </>
-                      )}
-                    </Button>
-                </form>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Stored Knowledge Explorer */}
-          <Card>
-            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                  <Database className="size-4 text-primary" />
-                  ChromaDB Knowledge Explorer ({filteredRecords.length})
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Curated MITRE seed intelligence and validated session patterns
-                  stored in long-term vector memory.
-                </CardDescription>
-              </div>
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" />
-                <Input
-                  value={filterQuery}
-                  onChange={(e) => setFilterQuery(e.target.value)}
-                  placeholder="Filter ID, content, metadata..."
-                  className="h-8 pl-8 text-xs"
-                />
-              </div>
-            </CardHeader>
-            <CardContent>
-              {loadingRecords && records.length === 0 ? (
-                <TableSkeleton rows={5} />
-              ) : filteredRecords.length === 0 ? (
-                <EmptyState
-                  icon={<Brain className="size-5" />}
-                  title="No knowledge records found"
-                  description={
-                    records.length === 0
-                      ? "ChromaDB currently holds no records. Seed knowledge or add a curated record above."
-                      : "No stored records match your filter text."
-                  }
-                />
-              ) : (
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {filteredRecords.map((rec) => {
-                    const metaEntries = Object.entries(rec.metadata || {});
-                    return (
-                      <div
-                        key={rec.id}
-                        className="flex flex-col justify-between rounded-xl glass-tile p-4 transition-colors hover:bg-white/[0.045]"
-                      >
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <code className="font-mono text-xs font-semibold text-primary">
-                              {rec.id}
-                            </code>
-                            {rec.metadata?.technique_id ? (
-                              <Badge
-                                variant="outline"
-                                className="border-primary/35 bg-primary/10 font-mono text-[10px] text-primary"
-                              >
-                                {String(rec.metadata.technique_id)}
-                              </Badge>
-                            ) : null}
-                          </div>
-                          <p className="text-xs leading-relaxed text-foreground/90">
-                            {rec.document}
-                          </p>
-                        </div>
-
-                        {metaEntries.length > 0 && (
-                          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/60 pt-2.5">
-                            {metaEntries.map(([k, v]) => (
-                              <Badge
-                                key={k}
-                                variant="secondary"
-                                className="max-w-full truncate font-mono text-[10px]"
-                              >
-                                {k}: {String(v)}
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                  ) : (
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                  )}
+                  <span>{formFeedback.text}</span>
                 </div>
               )}
-            </CardContent>
-          </Card>
+
+              <Button
+                type="submit"
+                className="w-full"
+                size="sm"
+                disabled={submitting}
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                    <ShimmerText text="Saving to ChromaDB..." />
+                  </>
+                ) : (
+                  <>
+                    <Database className="mr-1.5 size-3.5" />
+                    Persist Curated Record
+                  </>
+                )}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
       </div>
-      );
+
+      {/* Stored Knowledge Explorer */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+              <Database className="size-4 text-primary" />
+              ChromaDB Knowledge Explorer ({filteredRecords.length})
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Curated MITRE seed intelligence and validated session patterns
+              stored in long-term vector memory.
+            </CardDescription>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" />
+            <Input
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              placeholder="Filter ID, content, metadata..."
+              className="h-8 pl-8 text-xs"
+            />
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loadingRecords && records.length === 0 ? (
+            <TableSkeleton rows={5} />
+          ) : filteredRecords.length === 0 ? (
+            <EmptyState
+              icon={<Brain className="size-5" />}
+              title="No knowledge records found"
+              description={
+                records.length === 0
+                  ? "ChromaDB currently holds no records. Seed knowledge or add a curated record above."
+                  : "No stored records match your filter text."
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {filteredRecords.map((rec) => {
+                const metaEntries = Object.entries(rec.metadata || {});
+                return (
+                  <div
+                    key={rec.id}
+                    className="flex flex-col justify-between rounded-xl glass-tile p-4 transition-colors hover:bg-white/[0.045]"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <code className="font-mono text-xs font-semibold text-primary">
+                          {rec.id}
+                        </code>
+                        {rec.metadata?.technique_id ? (
+                          <Badge
+                            variant="outline"
+                            className="border-primary/35 bg-primary/10 font-mono text-[10px] text-primary"
+                          >
+                            {String(rec.metadata.technique_id)}
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <p className="text-xs leading-relaxed text-foreground/90">
+                        {rec.document}
+                      </p>
+                    </div>
+
+                    {metaEntries.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/60 pt-2.5">
+                        {metaEntries.map(([k, v]) => (
+                          <Badge
+                            key={k}
+                            variant="secondary"
+                            className="max-w-full truncate font-mono text-[10px]"
+                          >
+                            {k}: {String(v)}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
 }

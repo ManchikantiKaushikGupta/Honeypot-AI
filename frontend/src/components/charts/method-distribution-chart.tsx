@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { Cell, Pie, PieChart } from "recharts";
 import { Cpu } from "lucide-react";
 import {
@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  CHART_ANIMATION,
   type ChartConfig,
   ChartContainer,
   ChartTooltip,
@@ -32,7 +33,7 @@ const chartConfig = {
   ensemble: { label: "Ensemble", color: "#525252" },
 } satisfies ChartConfig;
 
-export function MethodDistributionChart({
+export const MethodDistributionChart = memo(function MethodDistributionChart({
   methods,
   className,
 }: {
@@ -49,8 +50,8 @@ export function MethodDistributionChart({
           m.method === "rule-based"
             ? "Rule-Based"
             : m.method === "ml"
-            ? "ML (TF-IDF + LR)"
-            : m.method.charAt(0).toUpperCase() + m.method.slice(1),
+              ? "ML (TF-IDF + LR)"
+              : m.method.charAt(0).toUpperCase() + m.method.slice(1),
         count: m.count,
         fill: METHOD_COLORS[m.method.toLowerCase()] ?? palette[i % palette.length],
       }));
@@ -98,6 +99,7 @@ export function MethodDistributionChart({
                   paddingAngle={4}
                   cornerRadius={5}
                   strokeWidth={0}
+                  {...CHART_ANIMATION}
                 >
                   {data.map((entry) => (
                     <Cell key={entry.method} fill={entry.fill} />
@@ -137,4 +139,4 @@ export function MethodDistributionChart({
       </CardContent>
     </Card>
   );
-}
+});

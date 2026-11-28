@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { Cell, LabelList, Pie, PieChart } from "recharts";
 import { ShieldAlert } from "lucide-react";
 import {
@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  CHART_ANIMATION,
   type ChartConfig,
   ChartContainer,
   ChartTooltip,
@@ -39,7 +40,7 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
-export function CategoryDistributionChart({
+export const CategoryDistributionChart = memo(function CategoryDistributionChart({
   distribution,
   categories,
   title = "Attack classification",
@@ -116,6 +117,7 @@ export function CategoryDistributionChart({
                   cornerRadius={8}
                   stroke="var(--card)"
                   strokeWidth={4}
+                  {...CHART_ANIMATION}
                 >
                   {rows.map((entry) => (
                     <Cell key={entry.category} fill={entry.fill} />
@@ -175,4 +177,4 @@ export function CategoryDistributionChart({
       </CardContent>
     </Card>
   );
-}
+});

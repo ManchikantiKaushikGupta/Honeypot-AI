@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 import logging
@@ -7,6 +8,7 @@ import logging
 from backend.api.routes import router as api_router
 from backend.config import settings
 from backend.database.connection import init_db
+from backend.llm.client import llm_client
 
 logger = logging.getLogger("honeypot.app")
 
@@ -32,6 +34,7 @@ async def lifespan(app: FastAPI):
     yield
     # Shutdown logic
     logger.info("Shutting down AI Honeypot application...")
+    await llm_client.aclose()
 
 
 app = FastAPI(
@@ -50,6 +53,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-API-Key"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=512)
 
 app.include_router(api_router, prefix="/api/v1")
 

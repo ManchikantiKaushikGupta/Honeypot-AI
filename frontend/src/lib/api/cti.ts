@@ -1,3 +1,4 @@
+import { fetchWithDedup } from "./cache";
 import { apiRequest, buildQueryString } from "./client";
 import type {
   CTIReportResponse,
@@ -6,13 +7,19 @@ import type {
   MitreTechniqueCatalogItem,
 } from "@/types/api";
 
+const STATIC_TTL_MS = 5 * 60_000;
+
 export function getSessionCTI(
   sessionId: string,
   signal?: AbortSignal
 ): Promise<CTIReportResponse> {
-  return apiRequest<CTIReportResponse>(
-    `/cti/session/${encodeURIComponent(sessionId)}`,
-    { signal }
+  return fetchWithDedup(
+    `cti:session:${sessionId}`,
+    () =>
+      apiRequest<CTIReportResponse>(
+        `/cti/session/${encodeURIComponent(sessionId)}`
+      ),
+    { ttlMs: 2000, signal }
   );
 }
 
@@ -28,7 +35,11 @@ export function curateSessionCTI(
 export function listCTITechniques(
   signal?: AbortSignal
 ): Promise<MitreTechniqueCatalogItem[]> {
-  return apiRequest<MitreTechniqueCatalogItem[]>("/cti/techniques", { signal });
+  return fetchWithDedup(
+    "static:cti:techniques",
+    () => apiRequest<MitreTechniqueCatalogItem[]>("/cti/techniques"),
+    { ttlMs: STATIC_TTL_MS, signal }
+  );
 }
 
 export function listCTIIndicators(

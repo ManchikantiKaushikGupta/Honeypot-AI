@@ -39,6 +39,7 @@ class LongTermMemory:
             embedding_function=self.embedding_function,
             metadata={"hnsw:space": "cosine"}
         )
+        self._cached_count: Optional[int] = None
 
     def add_knowledge(
         self,
@@ -60,6 +61,7 @@ class LongTermMemory:
             documents=[document],
             metadatas=[sanitized_meta]
         )
+        self._cached_count = None
         logger.debug(f"Stored curated knowledge [{doc_id}]: {sanitized_meta.get('category', 'general')}")
 
     def find_by_metadata(self, key: str, value: Any) -> Optional[Dict[str, Any]]:
@@ -94,10 +96,11 @@ class LongTermMemory:
         Performs semantic similarity retrieval against curated knowledge.
         Returns structured list of matches with distance and similarity scores.
         """
-        if self.collection.count() == 0:
+        total = self.count()
+        if total == 0:
             return []
 
-        limit = min(n_results, self.collection.count())
+        limit = min(n_results, total)
         query_args: Dict[str, Any] = {
             "query_texts": [query_text],
             "n_results": limit,
@@ -146,11 +149,14 @@ class LongTermMemory:
     def delete_knowledge(self, doc_id: str) -> bool:
         """Deletes a record by ID."""
         self.collection.delete(ids=[doc_id])
+        self._cached_count = None
         return True
 
     def count(self) -> int:
-        """Returns the number of curated records stored."""
-        return self.collection.count()
+        """Returns the number of curated records stored (cached in-process)."""
+        if self._cached_count is None:
+            self._cached_count = self.collection.count()
+        return self._cached_count
 
     def reset(self) -> None:
         """Clears all records in the collection."""
@@ -160,6 +166,7 @@ class LongTermMemory:
             embedding_function=self.embedding_function,
             metadata={"hnsw:space": "cosine"}
         )
+        self._cached_count = 0
 
 
 # Global default long-term memory instance

@@ -68,6 +68,7 @@ class VirtualFileSystem:
     def __init__(self, default_user: str = "admin"):
         self.default_user = default_user
         self.root = FSNode("", is_directory=True, owner="root", group="root")
+        self._dirty: bool = True
         self._initialize_default_tree()
 
     def to_dict(self) -> Dict[str, Any]:
@@ -82,16 +83,25 @@ class VirtualFileSystem:
         """Deserializes VirtualFileSystem from a dictionary."""
         fs = cls.__new__(cls)
         fs.default_user = data.get("default_user", "admin")
+        fs._dirty = False
         if "root" in data and isinstance(data["root"], dict):
             fs.root = FSNode.from_dict(data["root"])
         else:
             fs.root = FSNode("", is_directory=True, owner="root", group="root")
+            fs._dirty = True
             fs._initialize_default_tree()
         return fs
 
     def to_json(self) -> str:
         """Serializes VirtualFileSystem to a JSON string."""
+        self._dirty = False
         return json.dumps(self.to_dict())
+
+    def consume_dirty_json(self) -> Optional[str]:
+        """Returns serialized JSON only if the virtual filesystem changed since last persistence."""
+        if not getattr(self, "_dirty", True):
+            return None
+        return self.to_json()
 
     @classmethod
     def from_json(cls, json_str: str) -> "VirtualFileSystem":
@@ -245,6 +255,7 @@ class VirtualFileSystem:
         for part in parts:
             if part not in current.children:
                 current.children[part] = FSNode(part, is_directory=True, owner=owner, group=group)
+                self._dirty = True
             current = current.children[part]
             if not current.is_directory:
                 return False
@@ -281,6 +292,7 @@ class VirtualFileSystem:
             group=group,
             permissions=permissions
         )
+        self._dirty = True
         return True
 
     def read_file(self, path: str, cwd: str = "/") -> Optional[str]:

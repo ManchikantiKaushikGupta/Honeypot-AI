@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, Filter, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +22,7 @@ import { IconSwap } from "@/components/ui/transitions";
 import type { IndicatorResponse } from "@/types/api";
 import { formatConfidence, formatTimestamp } from "@/lib/utils/format";
 
-export function IocTable({
+export const IocTable = memo(function IocTable({
   indicators,
   showSessionColumn = true,
 }: {
@@ -171,4 +171,4 @@ export function IocTable({
       </div>
     </div>
   );
-}
+});

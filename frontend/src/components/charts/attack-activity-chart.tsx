@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo } from "react";
+import { memo, useId, useMemo } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Activity } from "lucide-react";
 import {
@@ -11,13 +11,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  CHART_ANIMATION,
   type ChartConfig,
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { EmptyState } from "@/components/dashboard/state-panels";
-import { isWithinTimeRange, type TimeRangeValue } from "@/lib/utils/format";
+import { getTimeRangeCutoffMs, type TimeRangeValue } from "@/lib/utils/format";
 
 export interface CommandTimePoint {
   timestamp: string;
@@ -32,6 +33,21 @@ interface BucketRow {
   classified: number;
 }
 
+const HOUR_BUCKET_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "2-digit",
+  hour: "2-digit",
+  hour12: false,
+});
+
+const DAY_BUCKET_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "2-digit",
+});
+
+const COMMANDS_ACTIVE_DOT = { r: 3.5, fill: "#fafafa", strokeWidth: 0 } as const;
+const CLASSIFIED_ACTIVE_DOT = { r: 3.5, fill: "#f59e0b", strokeWidth: 0 } as const;
+
 const chartConfig = {
   commands: {
     label: "Total Commands",
@@ -43,7 +59,7 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
-export function AttackActivityChart({
+export const AttackActivityChart = memo(function AttackActivityChart({
   events,
   timeRange,
   className,
@@ -57,81 +73,94 @@ export function AttackActivityChart({
   const clsGrad = `cls-area-${uid}`;
 
   const buckets = useMemo<BucketRow[]>(() => {
-    const filtered = events.filter(
-      (e) => Boolean(e.timestamp) && isWithinTimeRange(e.timestamp, timeRange)
-    );
-    if (filtered.length === 0) return [];
+    if (events.length === 0) return [];
 
-    const timestamps = filtered
-      .map((e) => new Date(e.timestamp).getTime())
-      .filter((t) => !Number.isNaN(t))
-      .sort((a, b) => a - b);
+    const cutoffMs = getTimeRangeCutoffMs(timeRange);
+    const parsedEvents: Array<{ ms: number; isThreat: boolean }> = [];
+    let minMs = Infinity;
+    let maxMs = -Infinity;
 
-    if (timestamps.length === 0) return [];
+    for (let i = 0; i < events.length; i += 1) {
+      const ev = events[i];
+      if (!ev.timestamp) continue;
+      const ms = Date.parse(ev.timestamp);
+      if (Number.isNaN(ms)) continue;
+      if (cutoffMs !== null && ms < cutoffMs) continue;
+      if (ms < minMs) minMs = ms;
+      if (ms > maxMs) maxMs = ms;
+      parsedEvents.push({
+        ms,
+        isThreat:
+          Boolean(ev.attack_category && ev.attack_category !== "unknown") ||
+          Boolean(ev.is_injection),
+      });
+    }
 
-    const spanMs = timestamps[timestamps.length - 1] - timestamps[0];
+    if (parsedEvents.length === 0) return [];
+
+    const spanMs = maxMs - minMs;
     const useMinuteBuckets = spanMs <= 2 * 3600 * 1000;
     const useHourBuckets =
       !useMinuteBuckets && (timeRange === "24h" || spanMs <= 48 * 3600 * 1000);
 
     const map = new Map<string, BucketRow>();
 
-    for (const ev of filtered) {
-      const d = new Date(ev.timestamp);
-      if (Number.isNaN(d.getTime())) continue;
+    for (let i = 0; i < parsedEvents.length; i += 1) {
+      const { ms, isThreat } = parsedEvents[i];
+      const d = new Date(ms);
+
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
 
       let key: string;
-      let label: string;
+      let existing: BucketRow | undefined;
 
       if (useMinuteBuckets) {
-        const minBucket = Math.floor(d.getMinutes() / 5) * 5;
-        key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
-          2,
-          "0"
-        )}-${String(d.getDate()).padStart(2, "0")}T${String(
-          d.getHours()
-        ).padStart(2, "0")}:${String(minBucket).padStart(2, "0")}`;
-        label = `${String(d.getHours()).padStart(2, "0")}:${String(
-          minBucket
-        ).padStart(2, "0")}`;
+        const hrs = String(d.getHours()).padStart(2, "0");
+        const minBucket = String(Math.floor(d.getMinutes() / 5) * 5).padStart(2, "0");
+        key = `${year}-${month}-${day}T${hrs}:${minBucket}`;
+        existing = map.get(key);
+        if (!existing) {
+          existing = {
+            bucketKey: key,
+            label: `${hrs}:${minBucket}`,
+            commands: 0,
+            classified: 0,
+          };
+          map.set(key, existing);
+        }
       } else if (useHourBuckets) {
-        key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
-          2,
-          "0"
-        )}-${String(d.getDate()).padStart(2, "0")}T${String(
-          d.getHours()
-        ).padStart(2, "0")}:00`;
-        label = new Intl.DateTimeFormat("en-US", {
-          month: "short",
-          day: "2-digit",
-          hour: "2-digit",
-          hour12: false,
-        }).format(d);
+        const hrs = String(d.getHours()).padStart(2, "0");
+        key = `${year}-${month}-${day}T${hrs}:00`;
+        existing = map.get(key);
+        if (!existing) {
+          existing = {
+            bucketKey: key,
+            label: HOUR_BUCKET_FORMATTER.format(d),
+            commands: 0,
+            classified: 0,
+          };
+          map.set(key, existing);
+        }
       } else {
-        key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
-          2,
-          "0"
-        )}-${String(d.getDate()).padStart(2, "0")}`;
-        label = new Intl.DateTimeFormat("en-US", {
-          month: "short",
-          day: "2-digit",
-        }).format(d);
+        key = `${year}-${month}-${day}`;
+        existing = map.get(key);
+        if (!existing) {
+          existing = {
+            bucketKey: key,
+            label: DAY_BUCKET_FORMATTER.format(d),
+            commands: 0,
+            classified: 0,
+          };
+          map.set(key, existing);
+        }
       }
 
-      const existing = map.get(key) ?? {
-        bucketKey: key,
-        label,
-        commands: 0,
-        classified: 0,
-      };
       existing.commands += 1;
-      if (
-        (ev.attack_category && ev.attack_category !== "unknown") ||
-        ev.is_injection
-      ) {
+      if (isThreat) {
         existing.classified += 1;
       }
-      map.set(key, existing);
     }
 
     return Array.from(map.values()).sort((a, b) =>
@@ -220,7 +249,8 @@ export function AttackActivityChart({
                 strokeWidth={2}
                 fill={`url(#${cmdGrad})`}
                 dot={false}
-                activeDot={{ r: 3.5, fill: "#fafafa", strokeWidth: 0 }}
+                activeDot={COMMANDS_ACTIVE_DOT}
+                {...CHART_ANIMATION}
               />
               <Area
                 type="natural"
@@ -230,7 +260,8 @@ export function AttackActivityChart({
                 strokeWidth={1.75}
                 fill={`url(#${clsGrad})`}
                 dot={false}
-                activeDot={{ r: 3.5, fill: "#f59e0b", strokeWidth: 0 }}
+                activeDot={CLASSIFIED_ACTIVE_DOT}
+                {...CHART_ANIMATION}
               />
             </AreaChart>
           </ChartContainer>
@@ -238,4 +269,4 @@ export function AttackActivityChart({
       </CardContent>
     </Card>
   );
-}
+});

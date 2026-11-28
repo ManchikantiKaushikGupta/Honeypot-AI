@@ -1,4 +1,4 @@
-# Python environment
+# Python environment & build artifacts
 __pycache__/
 *.py[cod]
 *$py.class
@@ -8,9 +8,25 @@ env/
 venv/
 .venv/
 ENV/
+*.egg-info/
+dist/
+build/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.vercel/
 
 # Configuration & Secrets
 .env
+.env.*
+!.env.example
 *.local
 *.key
 *host_key*
@@ -18,23 +34,37 @@ ENV/
 
 # Runtime databases & data directory
 *.db
+*.db-wal
+*.db-shm
+*.sqlite
 *.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 honeypot.db
-data/
-!data/
 data/*
 !data/rag_evaluation.json
 !data/honeypot_evaluation.json
 !data/phase4_evaluation.json
 
-# Testing & coverage
+# Testing, linting & coverage
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 
-# Logs & temp data
+# Logs, temp files & large media recordings
 *.log
 logs/
+*.tmp
+*.bak
+*.mp4
+*.mov
+*.webm
+
+# AI agent & local tooling artifacts
+.agents/
+.claude/
 graphify-out/
 .reanimate/
 
@@ -43,4 +73,5 @@ graphify-out/
 .idea/
 .DS_Store
 Thumbs.db
+desktop.ini
 

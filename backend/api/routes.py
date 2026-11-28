@@ -1,7 +1,6 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Query, Response
 from datetime import datetime, timezone
 from typing import List, Dict, Any
-from fastapi import Query
 import httpx
 
 from backend.api.schemas import (
@@ -112,6 +111,7 @@ async def select_llm_model(req: LLMModelSelectionRequest):
             raise HTTPException(status_code=502, detail=f"Could not load the selected model in LM Studio: {exc}") from exc
 
     llm_client.model = instance_id
+    llm_client.invalidate_health_cache()
     return {"active_model": instance_id, "label": selected["label"]}
 
 
@@ -137,7 +137,7 @@ async def execute_command(req: CommandRequest):
     # Extract classification from security_meta (set by shell.execute Phase 5)
     classification = security_meta.pop("classification", None)
 
-    # Persist to SQLite (with classification and updated filesystem state)
+    # Persist to SQLite (only rewrite fs_state blob when the VFS actually mutated)
     await SQLiteRepository.record_command(
         session_id=session.session_id,
         command=req.command,
@@ -147,7 +147,7 @@ async def execute_command(req: CommandRequest):
         handled_by=handled_by,
         security_meta=security_meta,
         classification=classification,
-        fs_state=session.fs.to_json()
+        fs_state=session.fs.consume_dirty_json()
     )
 
     return TerminalResponse(
@@ -302,9 +302,136 @@ async def classify_command(req: ClassifyRequest):
     )
 
 
+@router.get("/dashboard/overview", dependencies=[Depends(verify_admin_key)])
+async def get_dashboard_overview(recent_limit: int = Query(default=30, ge=5, le=100)):
+    """
+    Aggregated single-request payload for the SOC Overview dashboard.
+    Returns KPI totals, classification distribution, category catalog,
+    lightweight activity timeline points, and recent session summaries together
+    so all charts and tables load simultaneously without waterfalls.
+    """
+    data = await SQLiteRepository.get_dashboard_overview_data(recent_limit=recent_limit)
+    critical_keys = {"privilege_escalation", "exfiltration", "prompt_injection"}
+    critical_threats = sum(
+        item["count"]
+        for item in data["distribution"]
+        if str(item["category"]).lower() in critical_keys
+    )
+    categories_payload = [
+        {
+            "key": c.key,
+            "label": c.label,
+            "mitre_tactic_id": c.mitre_tactic_id,
+            "mitre_tactic_name": c.mitre_tactic_name,
+            "mitre_technique_ids": list(c.mitre_technique_ids),
+        }
+        for c in CATEGORIES
+    ]
+    return {
+        "total_sessions": data["total_sessions"],
+        "total_commands": data["total_commands"],
+        "critical_threats": critical_threats,
+        "distribution": data["distribution"],
+        "categories": categories_payload,
+        "activity_events": data["activity_events"],
+        "recent_sessions": data["recent_sessions"],
+    }
+
+
+@router.get("/monitoring/snapshot", dependencies=[Depends(verify_admin_key)])
+async def get_monitoring_snapshot(limit: int = Query(default=60, ge=10, le=200)):
+    """Single-request snapshot of sessions and recent commands for Live Monitoring."""
+    return await SQLiteRepository.get_monitoring_snapshot_data(command_limit=limit)
+
+
+@router.get("/analytics/summary", dependencies=[Depends(verify_admin_key)])
+async def get_analytics_summary(
+    top_sessions: int = Query(default=12, ge=1, le=30),
+    progressions_limit: int = Query(default=50, ge=1, le=200),
+):
+    """
+    Single-request aggregated payload for the Attack Analytics view.
+    Eliminates 12x per-session CTI fan-out and waterfalls.
+    """
+    data = await SQLiteRepository.get_analytics_summary_data(
+        top_sessions=top_sessions,
+        progressions_limit=progressions_limit,
+    )
+
+    # Aggregate observed MITRE techniques across top active sessions using batched commands
+    tech_map: Dict[str, Dict[str, Any]] = {}
+    commands_by_session = data["commands_by_session"]
+    for sid in data["active_session_ids"]:
+        cmds = commands_by_session.get(sid) or []
+        if not cmds:
+            continue
+        for match in mitre_mapper.map_session(cmds):
+            evidence = list(match.supporting_evidence or ([match.evidence_command] if match.evidence_command else []))
+            existing = tech_map.get(match.technique_id)
+            if not existing:
+                tech_map[match.technique_id] = {
+                    "tactic_id": match.tactic_id,
+                    "tactic_name": match.tactic_name,
+                    "category": match.attack_category or "unknown",
+                    "evidence_commands": evidence,
+                    "confidence": round(match.confidence, 4),
+                    "technique_id": match.technique_id,
+                    "technique_name": match.technique_name,
+                    "reference_url": match.reference_url,
+                    "context_evidence": list(match.context_evidence or []),
+                    "mapping_source": match.mapping_source,
+                    "supporting_evidence": evidence,
+                    "sessionCount": 1,
+                }
+            else:
+                existing["sessionCount"] += 1
+                if match.mapping_source == "pattern_match" and existing["mapping_source"] != "pattern_match":
+                    existing["mapping_source"] = "pattern_match"
+                existing["confidence"] = round(max(existing["confidence"], match.confidence), 4)
+                combined = list(dict.fromkeys(existing["supporting_evidence"] + evidence))
+                existing["supporting_evidence"] = combined
+                existing["evidence_commands"] = combined
+
+    observed_techniques = sorted(
+        tech_map.values(),
+        key=lambda t: (-t["sessionCount"], -t["confidence"]),
+    )
+
+    initial_progression = None
+    initial_session_id = data["active_session_ids"][0] if data["active_session_ids"] else ""
+    if initial_session_id:
+        top_cmds = commands_by_session.get(initial_session_id) or []
+        initial_progression = progression_analyzer.analyze_commands(initial_session_id, top_cmds).to_dict()
+
+    categories_payload = [
+        {
+            "key": c.key,
+            "label": c.label,
+            "mitre_tactic_id": c.mitre_tactic_id,
+            "mitre_tactic_name": c.mitre_tactic_name,
+            "mitre_technique_ids": list(c.mitre_technique_ids),
+        }
+        for c in CATEGORIES
+    ]
+
+    return {
+        "categories": categories_payload,
+        "distribution": data["distribution"],
+        "methods": data["methods"],
+        "techniques_catalog": mitre_mapper.list_techniques(),
+        "progressions": data["progressions"],
+        "deception_events": data["deception_events"],
+        "sessions": data["sessions"],
+        "observed_techniques": observed_techniques,
+        "initial_progression_session": initial_session_id,
+        "initial_progression": initial_progression,
+    }
+
+
 @router.get("/classification/categories", response_model=List[CategoryInfo])
-async def list_categories():
+async def list_categories(response: Response):
     """Lists all attack categories recognized by the classifier and their MITRE mappings."""
+    response.headers["Cache-Control"] = "public, max-age=300"
     return [
         CategoryInfo(
             key=c.key,
@@ -357,8 +484,9 @@ async def curate_session_cti(session_id: str):
 
 
 @router.get("/cti/techniques", response_model=List[Dict[str, str]], dependencies=[Depends(verify_admin_key)])
-async def list_cti_techniques():
+async def list_cti_techniques(response: Response):
     """List only techniques present in the local, MITRE-referenced rule set."""
+    response.headers["Cache-Control"] = "public, max-age=300"
     return mitre_mapper.list_techniques()
 
 
@@ -373,47 +501,44 @@ async def list_recent_indicators(
     end_time: datetime | None = None,
     validation_status: str | None = None,
 ):
-    """Extract and filter observed IOCs. Existing no-filter calls remain valid."""
-    sessions = await SQLiteRepository.list_sessions()
+    """Extract and filter observed IOCs in a single batched SQL query (no N+1 loop)."""
+    session_commands = await SQLiteRepository.get_filtered_commands_for_indicators(
+        session_id=session_id,
+        start_time=start_time,
+        end_time=end_time,
+        limit_per_session=200,
+    )
     all_indicators: List[IndicatorResponse] = []
     seen = set()
 
-    selected = [s for s in sessions if not session_id or s["session_id"] == session_id]
-    for s in selected:
-        cmds = await SQLiteRepository.get_session_commands(s["session_id"], limit=200)
-        if start_time or end_time:
-            filtered = []
-            for command in cmds:
-                try:
-                    ts = datetime.fromisoformat(command.get("timestamp", "").replace("Z", "+00:00"))
-                except (ValueError, TypeError):
-                    continue
-                if ts.tzinfo is None:
-                    ts = ts.replace(tzinfo=timezone.utc)
-                start = start_time if start_time and start_time.tzinfo else (start_time.replace(tzinfo=timezone.utc) if start_time else None)
-                end = end_time if end_time and end_time.tzinfo else (end_time.replace(tzinfo=timezone.utc) if end_time else None)
-                if start and ts < start:
-                    continue
-                if end and ts > end:
-                    continue
-                filtered.append(command)
-            cmds = filtered
+    for sid, cmds in session_commands:
         if technique_id:
             technique_ids = {t.technique_id for t in mitre_mapper.map_session(cmds)}
             if technique_id not in technique_ids:
                 continue
+
+        # Pre-index command timestamps and category sets once per session (O(1) lookups)
+        cmd_timestamps: Dict[str, str] = {}
+        cat_commands: set[str] = set()
+        for c in cmds:
+            cmd_text = c.get("command") or ""
+            if cmd_text and cmd_text not in cmd_timestamps:
+                cmd_timestamps[cmd_text] = c.get("timestamp")
+            if attack_category and c.get("attack_category") == attack_category:
+                cat_commands.add(cmd_text)
+
+        if attack_category and not cat_commands:
+            continue
+
         inds = indicator_extractor.extract_session(cmds)
         for ind in inds:
             if ioc_type and ind.type != ioc_type:
                 continue
             if validation_status and ind.validation_status != validation_status:
                 continue
-            if attack_category and not any(
-                c.get("attack_category") == attack_category and c.get("command") == ind.command
-                for c in cmds
-            ):
+            if attack_category and ind.command not in cat_commands:
                 continue
-            key = f"{s['session_id']}:{ind.type}:{ind.value}"
+            key = f"{sid}:{ind.type}:{ind.value}"
             if key not in seen:
                 seen.add(key)
                 all_indicators.append(
@@ -428,8 +553,8 @@ async def list_recent_indicators(
                         validation_status=ind.validation_status,
                         source_attribution=ind.source_attribution,
                         scope=ind.scope,
-                        session_id=s["session_id"],
-                        timestamp=next((c.get("timestamp") for c in cmds if c.get("command") == ind.command), None),
+                        session_id=sid,
+                        timestamp=cmd_timestamps.get(ind.command),
                         evidence=ind.evidence or [ind.command],
                     )
                 )

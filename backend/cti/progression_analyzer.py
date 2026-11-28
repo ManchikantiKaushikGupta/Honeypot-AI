@@ -54,6 +54,20 @@ CATEGORY_STAGE_MAP: Dict[str, str] = {
     "prompt_injection": "prompt_injection",
 }
 
+# Precompiled regex patterns for suspicious combination detection
+_DL_REGEX = re.compile(r"\b(curl|wget|aria2c|scp|fetch)\b")
+_CHMOD_REGEX = re.compile(r"\bchmod\s+(\+x|[0-7]{3,4})")
+_EXEC_REGEX = re.compile(r"(^\./|/tmp/|bash\s+|sh\s+|python[0-9]?\s+.*\.py)")
+_SUID_REGEX = re.compile(r"find\s+.*(-perm\s+-[0-7]*4000|-u=s)|sudo\s+-l")
+_EXPLOIT_REGEX = re.compile(r"\b(pkexec|dirtycow|pwn|sudo\s+|su\s+-|su\s+root)\b")
+_EXFIL_REGEX = re.compile(r"\b(tar\s+|zip\s+|gzip\s+|base64\s+|curl\s+.*(-d|-f|--data)|nc\s+.*|socat\s+)\b")
+_CLEANUP_REGEX = re.compile(
+    r"(history\s+-c|rm\s+.*(\.bash_history|/var/log)|unset\s+histfile|export\s+histfile=/dev/null|shred\s+)"
+)
+_REV_SHELL_REGEX = re.compile(
+    r"(nc\s+.*-e\s+/bin/(ba)?sh|bash\s+-i\s+>&|python.*socket.*connect|php\s+-r\s+.*fsockopen)"
+)
+
 
 @dataclass
 class AttackStageRecord:
@@ -402,16 +416,12 @@ class AttackProgressionAnalyzer:
         chmod_idx = -1
         exec_idx = -1
 
-        dl_regex = re.compile(r"\b(curl|wget|aria2c|scp|fetch)\b")
-        chmod_regex = re.compile(r"\bchmod\s+(\+x|[0-7]{3,4})")
-        exec_regex = re.compile(r"(^\./|/tmp/|bash\s+|sh\s+|python[0-9]?\s+.*\.py)")
-
         for i, cmd in enumerate(lower_cmds):
-            if dl_regex.search(cmd):
+            if _DL_REGEX.search(cmd):
                 download_idx = i
-            elif chmod_regex.search(cmd) and download_idx != -1 and i > download_idx:
+            elif _CHMOD_REGEX.search(cmd) and download_idx != -1 and i > download_idx:
                 chmod_idx = i
-            elif exec_regex.search(cmd) and (download_idx != -1 or chmod_idx != -1) and i > max(download_idx, chmod_idx):
+            elif _EXEC_REGEX.search(cmd) and (download_idx != -1 or chmod_idx != -1) and i > max(download_idx, chmod_idx):
                 exec_idx = i
                 break
 
@@ -432,13 +442,10 @@ class AttackProgressionAnalyzer:
         suid_idx = -1
         privesc_idx = -1
 
-        suid_regex = re.compile(r"find\s+.*(-perm\s+-[0-7]*4000|-u=s)|sudo\s+-l")
-        exploit_regex = re.compile(r"\b(pkexec|dirtycow|pwn|sudo\s+|su\s+-|su\s+root)\b")
-
         for i, cmd in enumerate(lower_cmds):
-            if suid_regex.search(cmd):
+            if _SUID_REGEX.search(cmd):
                 suid_idx = i
-            elif exploit_regex.search(cmd) and suid_idx != -1 and i > suid_idx:
+            elif _EXPLOIT_REGEX.search(cmd) and suid_idx != -1 and i > suid_idx:
                 privesc_idx = i
                 break
 
@@ -484,8 +491,7 @@ class AttackProgressionAnalyzer:
             i for i, c in enumerate(commands)
             if c.get("attack_category") == "credential_access" or "/etc/shadow" in cmd_texts[i] or ".ssh" in cmd_texts[i]
         ]
-        exfil_regex = re.compile(r"\b(tar\s+|zip\s+|gzip\s+|base64\s+|curl\s+.*(-d|-f|--data)|nc\s+.*|socat\s+)\b")
-        exfil_cmds = [i for i, cmd in enumerate(lower_cmds) if exfil_regex.search(cmd)]
+        exfil_cmds = [i for i, cmd in enumerate(lower_cmds) if _EXFIL_REGEX.search(cmd)]
 
         if cred_cmds and exfil_cmds and any(e > cred_cmds[0] for e in exfil_cmds):
             first_c = cred_cmds[0]
@@ -502,10 +508,7 @@ class AttackProgressionAnalyzer:
             )
 
         # 5. Defense Evasion / Anti-Forensics Log Cleanup
-        cleanup_regex = re.compile(
-            r"(history\s+-c|rm\s+.*(\.bash_history|/var/log)|unset\s+histfile|export\s+histfile=/dev/null|shred\s+)"
-        )
-        cleanup_matches = [i for i, cmd in enumerate(lower_cmds) if cleanup_regex.search(cmd)]
+        cleanup_matches = [i for i, cmd in enumerate(lower_cmds) if _CLEANUP_REGEX.search(cmd)]
         if cleanup_matches:
             combinations.append(
                 SuspiciousCombination(
@@ -519,10 +522,7 @@ class AttackProgressionAnalyzer:
             )
 
         # 6. Interactive Reverse Shell / C2 Pipeline
-        rev_shell_regex = re.compile(
-            r"(nc\s+.*-e\s+/bin/(ba)?sh|bash\s+-i\s+>&|python.*socket.*connect|php\s+-r\s+.*fsockopen)"
-        )
-        shell_matches = [i for i, cmd in enumerate(lower_cmds) if rev_shell_regex.search(cmd)]
+        shell_matches = [i for i, cmd in enumerate(lower_cmds) if _REV_SHELL_REGEX.search(cmd)]
         if shell_matches:
             combinations.append(
                 SuspiciousCombination(

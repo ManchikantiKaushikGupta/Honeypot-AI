@@ -46,25 +46,21 @@ import {
   type CommandTimePoint,
 } from "@/components/charts/attack-activity-chart";
 import { CategoryDistributionChart } from "@/components/charts/category-distribution-chart";
+import { useStableChartData } from "@/components/ui/chart";
 import { useSoc } from "@/components/layout/soc-provider";
 import {
   ApiError,
-  getClassificationCategories,
-  getClassificationDistribution,
-  getSessionCommands,
-  listSessions,
+  getCachedValue,
+  getDashboardOverview,
 } from "@/lib/api";
 import type {
-  CategoryDistributionItem,
-  CategoryInfo,
-  SessionCommandRecord,
-  SessionInfo,
+  DashboardOverviewResponse,
 } from "@/types/api";
 import {
   formatRelativeTime,
   formatTimestamp,
+  getTimeRangeCutoffMs,
   inferCategorySeverity,
-  isWithinTimeRange,
 } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 
@@ -85,135 +81,93 @@ export function OverviewView() {
   const { health, connectionState, timeRange, refreshToken, setSettingsOpen } =
     useSoc();
 
-  const [sessions, setSessions] = useState<SessionInfo[]>([]);
-  const [distribution, setDistribution] = useState<CategoryDistributionItem[]>(
-    []
+  const [overview, setOverview] = useState<DashboardOverviewResponse | null>(
+    () => getCachedValue<DashboardOverviewResponse>("dashboard:overview") ?? null
   );
-  const [categories, setCategories] = useState<CategoryInfo[]>([]);
-  const [sessionCommandsMap, setSessionCommandsMap] = useState<
-    Record<string, SessionCommandRecord[]>
-  >({});
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => overview === null);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchOverview = useCallback(async (signal?: AbortSignal) => {
-    setError(null);
-    try {
-      const [sessRes, distRes, catRes] = await Promise.all([
-        listSessions(signal),
-        getClassificationDistribution(signal),
-        getClassificationCategories(signal),
-      ]);
-
-      setSessions(sessRes);
-      setDistribution(distRes);
-      setCategories(catRes);
-
-      const targetSessions = sessRes
-        .filter((s) => s.command_count > 0)
-        .slice(0, 20);
-
-      if (targetSessions.length > 0) {
-        const cmdResults = await Promise.allSettled(
-          targetSessions.map((s) =>
-            getSessionCommands(s.session_id, signal).then((cmds) => ({
-              sessionId: s.session_id,
-              cmds,
-            }))
-          )
-        );
-
-        const map: Record<string, SessionCommandRecord[]> = {};
-        for (const r of cmdResults) {
-          if (r.status === "fulfilled") {
-            map[r.value.sessionId] = r.value.cmds;
-          }
+  const fetchOverview = useCallback(
+    async (signal?: AbortSignal, forceRefresh = false) => {
+      setError(null);
+      try {
+        const data = await getDashboardOverview(signal, forceRefresh);
+        if (signal?.aborted) return;
+        setOverview(data);
+      } catch (err) {
+        if (signal?.aborted) return;
+        if (err instanceof ApiError) {
+          setError(err.detail);
+        } else {
+          setError("Failed to load overview telemetry from FastAPI backend.");
         }
-        setSessionCommandsMap(map);
-      } else {
-        setSessionCommandsMap({});
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-    } catch (err) {
-      if (signal?.aborted) return;
-      if (err instanceof ApiError) {
-        setError(err.detail);
-      } else {
-        setError("Failed to load overview telemetry from FastAPI backend.");
-      }
-    } finally {
-      if (!signal?.aborted) {
-        setLoading(false);
-      }
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    fetchOverview(controller.signal);
+    fetchOverview(controller.signal, refreshToken > 0);
     return () => controller.abort();
   }, [fetchOverview, refreshToken]);
 
   const backendUnavailable = connectionState === "offline" || Boolean(error);
 
-  const allCommandPoints = useMemo<CommandTimePoint[]>(() => {
-    const pts: CommandTimePoint[] = [];
-    for (const cmds of Object.values(sessionCommandsMap)) {
-      for (const c of cmds) {
-        pts.push({
-          timestamp: c.timestamp,
-          attack_category: c.attack_category,
-          is_injection: c.is_injection,
-        });
-      }
-    }
-    return pts;
-  }, [sessionCommandsMap]);
-
-  const totalCommandsAnalyzed = useMemo(
-    () => sessions.reduce((sum, s) => sum + (s.command_count || 0), 0),
-    [sessions]
+  const rawCommandPoints = useMemo<CommandTimePoint[]>(
+    () => overview?.activity_events ?? [],
+    [overview]
   );
+  const allCommandPoints = useStableChartData(rawCommandPoints);
 
-  const criticalThreatsCount = useMemo(() => {
-    const criticalKeys = new Set([
-      "privilege_escalation",
-      "exfiltration",
-      "prompt_injection",
-    ]);
-    return distribution.reduce(
-      (sum, item) =>
-        criticalKeys.has(item.category.toLowerCase()) ? sum + item.count : sum,
-      0
-    );
-  }, [distribution]);
+  const rawDistribution = useMemo(
+    () => overview?.distribution ?? [],
+    [overview]
+  );
+  const distribution = useStableChartData(rawDistribution);
+
+  const rawCategories = useMemo(
+    () => overview?.categories ?? [],
+    [overview]
+  );
+  const categories = useStableChartData(rawCategories);
+
+  const totalSessions = overview?.total_sessions ?? 0;
+  const totalCommandsAnalyzed = overview?.total_commands ?? 0;
+  const criticalThreatsCount = overview?.critical_threats ?? 0;
 
   const recentActivity = useMemo<RecentActivityRow[]>(() => {
-    const rows: RecentActivityRow[] = [];
-    for (const s of sessions) {
-      const cmds = sessionCommandsMap[s.session_id] || [];
-      const latest = cmds.length > 0 ? cmds[cmds.length - 1] : null;
-      const ts = latest?.timestamp || s.created_at;
-      if (!isWithinTimeRange(ts, timeRange)) continue;
+    const recentSessions = overview?.recent_sessions ?? [];
+    if (recentSessions.length === 0) return [];
 
-      const hasCriticalInSession = cmds.some(
-        (c) =>
-          c.is_injection ||
-          inferCategorySeverity(c.attack_category, c.is_injection) === "CRITICAL"
-      );
-      const latestSeverity = latest
-        ? inferCategorySeverity(latest.attack_category, latest.is_injection)
+    const cutoffMs = getTimeRangeCutoffMs(timeRange);
+    const rows: RecentActivityRow[] = [];
+
+    for (let i = 0; i < recentSessions.length; i += 1) {
+      const s = recentSessions[i];
+      const ts = s.latest_timestamp || s.created_at;
+      if (cutoffMs !== null) {
+        const parsedMs = ts ? Date.parse(ts) : Number.NaN;
+        if (Number.isNaN(parsedMs) || parsedMs < cutoffMs) continue;
+      }
+
+      const latestSeverity = s.latest_command
+        ? inferCategorySeverity(s.latest_category, s.latest_is_injection)
         : "LOW";
 
       rows.push({
         sessionId: s.session_id,
         actor: `${s.user}@${s.hostname}`,
         cwd: s.cwd,
-        latestCommand: latest?.command ?? "(no commands recorded)",
-        category: latest?.attack_category ?? null,
-        categoryLabel: latest?.attack_label ?? null,
-        severity: hasCriticalInSession ? "CRITICAL" : latestSeverity,
-        isInjection: Boolean(latest?.is_injection),
+        latestCommand: s.latest_command ?? "(no commands recorded)",
+        category: s.latest_category ?? null,
+        categoryLabel: s.latest_category_label ?? null,
+        severity: s.has_critical ? "CRITICAL" : latestSeverity,
+        isInjection: Boolean(s.latest_is_injection),
         timestamp: ts,
         commandCount: s.command_count,
       });
@@ -222,7 +176,7 @@ export function OverviewView() {
     return rows
       .sort((a, b) => (b.timestamp || "").localeCompare(a.timestamp || ""))
       .slice(0, 10);
-  }, [sessions, sessionCommandsMap, timeRange]);
+  }, [overview, timeRange]);
 
   const healthCards = useMemo(() => {
     const backendStatus =
@@ -253,18 +207,18 @@ export function OverviewView() {
         <ErrorBanner
           title="Unable to fetch telemetry from FastAPI backend"
           message={error}
-          onRetry={() => fetchOverview()}
+          onRetry={() => fetchOverview(undefined, true)}
         />
       )}
 
       {/* A. Primary KPI Cards */}
-      {loading && sessions.length === 0 ? (
+      {loading && overview === null ? (
         <KpiGridSkeleton count={4} />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <KpiCard
             title="Total Attacker Sessions"
-            value={sessions.length}
+            value={totalSessions}
             description="Persisted interactive sessions recorded in SQLite"
             icon={Users}
             accent="cyan"
@@ -298,7 +252,7 @@ export function OverviewView() {
       )}
 
       {/* B & C. Attack Activity Time-Series + Classification Distribution (exact 3:1 Efferd Dashboard 3 alignment) */}
-      {loading && sessions.length === 0 ? (
+      {loading && overview === null ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <ChartCardSkeleton className="sm:col-span-2 lg:col-span-3" />
           <ChartCardSkeleton className="sm:col-span-2 lg:col-span-1" />
@@ -380,7 +334,7 @@ export function OverviewView() {
           </Button>
         </CardHeader>
         <CardContent>
-          {loading && sessions.length === 0 ? (
+          {loading && overview === null ? (
             <TableSkeleton rows={5} />
           ) : recentActivity.length === 0 ? (
             <EmptyState

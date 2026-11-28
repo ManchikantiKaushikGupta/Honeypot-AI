@@ -10,6 +10,9 @@ const ALLOWED_ROOT_SEGMENTS = new Set([
   "cti",
   "progressions",
   "memory",
+  "dashboard",
+  "monitoring",
+  "analytics",
 ]);
 
 function getBackendBaseUrl(): string {
@@ -79,15 +82,16 @@ async function handleProxy(
       cache: "no-store",
     });
 
-    const responseText = await upstream.text();
     const upstreamContentType = upstream.headers.get("content-type") || "application/json";
+    const upstreamCacheControl = upstream.headers.get("cache-control");
+    const responseHeaders: Record<string, string> = {
+      "Content-Type": upstreamContentType,
+      "Cache-Control": upstreamCacheControl || "no-store",
+    };
 
-    return new NextResponse(responseText, {
+    return new NextResponse(upstream.body, {
       status: upstream.status,
-      headers: {
-        "Content-Type": upstreamContentType,
-        "Cache-Control": "no-store",
-      },
+      headers: responseHeaders,
     });
   } catch (err) {
     const isAbort = err instanceof Error && err.name === "AbortError";

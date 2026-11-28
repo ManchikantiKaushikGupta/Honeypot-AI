@@ -6,9 +6,11 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
-import { getAuthStatus, getHealth } from "@/lib/api";
+import { usePathname } from "next/navigation";
+import { getAuthStatus, getHealth, invalidateApiCache } from "@/lib/api";
 import type { AuthStatusResponse, HealthResponse } from "@/types/api";
 import type { TimeRangeValue } from "@/lib/utils/format";
 
@@ -33,17 +35,33 @@ interface SocContextValue {
 
 const SocContext = createContext<SocContextValue | null>(null);
 
+function isSameHealth(a: HealthResponse | null, b: HealthResponse): boolean {
+  if (!a) return false;
+  return (
+    a.status === b.status &&
+    a.llm_connected === b.llm_connected &&
+    a.llm_model === b.llm_model &&
+    a.active_sessions === b.active_sessions &&
+    a.long_term_memory_records === b.long_term_memory_records
+  );
+}
+
 export function SocProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() || "/";
+  const isLandingPage = pathname === "/";
+
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("checking");
   const [healthError, setHealthError] = useState<string | null>(null);
-  const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [timeRange, setTimeRange] = useState<TimeRangeValue>("all");
   const [refreshToken, setRefreshToken] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+
+  const authFetchedRef = useRef(false);
+  const healthInFlightRef = useRef(false);
 
   // Initialize theme from localStorage (dark-first default)
   useEffect(() => {
@@ -74,46 +92,66 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshHealth = useCallback(async () => {
+    if (healthInFlightRef.current) return;
+    healthInFlightRef.current = true;
     try {
       const data = await getHealth();
-      setHealth(data);
-      setHealthError(null);
-      setLastCheckedAt(new Date().toISOString());
-      if (data.status === "healthy" && data.llm_connected) {
-        setConnectionState("online");
-      } else if (data.status === "healthy") {
-        setConnectionState("degraded");
-      } else {
-        setConnectionState("degraded");
-      }
+      // Only trigger context re-renders when observable health values actually changed
+      setHealth((prev) => (isSameHealth(prev, data) ? prev : data));
+      setHealthError((prev) => (prev === null ? prev : null));
+      const nextState: ConnectionState =
+        data.status === "healthy" && data.llm_connected ? "online" : "degraded";
+      setConnectionState((prev) => (prev === nextState ? prev : nextState));
     } catch (err) {
-      setHealth(null);
-      setConnectionState("offline");
-      setHealthError(
-        err instanceof Error ? err.message : "Backend API unreachable"
-      );
-      setLastCheckedAt(new Date().toISOString());
+      setHealth((prev) => (prev === null ? prev : null));
+      setConnectionState((prev) => (prev === "offline" ? prev : "offline"));
+      const msg = err instanceof Error ? err.message : "Backend API unreachable";
+      setHealthError((prev) => (prev === msg ? prev : msg));
+    } finally {
+      healthInFlightRef.current = false;
     }
   }, []);
 
   useEffect(() => {
+    // Skip health & auth polling entirely on the public landing page
+    if (isLandingPage) return;
+
     const controller = new AbortController();
     refreshHealth();
-    getAuthStatus(controller.signal)
-      .then(setAuthStatus)
-      .catch(() => setAuthStatus({ adminKeyConfigured: false, proxyMode: true }));
+
+    if (!authFetchedRef.current) {
+      authFetchedRef.current = true;
+      getAuthStatus(controller.signal)
+        .then(setAuthStatus)
+        .catch(() => {
+          authFetchedRef.current = false;
+          setAuthStatus({ adminKeyConfigured: false, proxyMode: true });
+        });
+    }
 
     const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
       refreshHealth();
     }, 15_000);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        refreshHealth();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       controller.abort();
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [refreshHealth]);
+  }, [refreshHealth, isLandingPage]);
 
   const triggerRefresh = useCallback(() => {
+    invalidateApiCache();
     refreshHealth();
     setRefreshToken((n) => n + 1);
   }, [refreshHealth]);
@@ -123,7 +161,7 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       health,
       connectionState,
       healthError,
-      lastCheckedAt,
+      lastCheckedAt: health?.timestamp ?? null,
       authStatus,
       timeRange,
       setTimeRange,
@@ -139,7 +177,6 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       health,
       connectionState,
       healthError,
-      lastCheckedAt,
       authStatus,
       timeRange,
       refreshToken,

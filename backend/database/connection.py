@@ -1,3 +1,4 @@
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from backend.database.models import Base
 from backend.config import settings
@@ -6,15 +7,16 @@ from pathlib import Path
 
 # Resolve database URL from settings / env with backward-compatibility for existing ./honeypot.db
 DATABASE_URL = os.environ.get("DATABASE_URL") or settings.database_url
+IS_SQLITE = "sqlite" in DATABASE_URL
 
 # Ensure target directory exists for SQLite
-if "sqlite" in DATABASE_URL:
+if IS_SQLITE:
     # If DATABASE_URL was not explicitly set in env and ./honeypot.db already exists locally, use it
     if not os.environ.get("DATABASE_URL") and not Path("./data/honeypot.db").exists() and Path("./honeypot.db").exists():
         DATABASE_URL = "sqlite+aiosqlite:///./honeypot.db"
     else:
         db_path_part = DATABASE_URL.split("///")[-1] if "///" in DATABASE_URL else ""
-        if db_path_part:
+        if db_path_part and db_path_part != ":memory:":
             db_dir = Path(db_path_part).parent
             if db_dir and str(db_dir) != ".":
                 db_dir.mkdir(parents=True, exist_ok=True)
@@ -22,8 +24,24 @@ if "sqlite" in DATABASE_URL:
 engine = create_async_engine(
     DATABASE_URL,
     echo=False,
-    connect_args={"check_same_thread": False} if "sqlite" in DATABASE_URL else {}
+    connect_args={"check_same_thread": False, "timeout": 15} if IS_SQLITE else {}
 )
+
+if IS_SQLITE:
+    @event.listens_for(engine.sync_engine, "connect")
+    def _configure_sqlite_pragmas(dbapi_conn, _connection_record):
+        cursor = dbapi_conn.cursor()
+        try:
+            # WAL enables concurrent readers + writers and dramatically lowers write latency on disk.
+            if ":memory:" not in DATABASE_URL:
+                cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.execute("PRAGMA temp_store=MEMORY")
+            cursor.execute("PRAGMA cache_size=-32000")
+            cursor.execute("PRAGMA busy_timeout=5000")
+            cursor.execute("PRAGMA foreign_keys=ON")
+        finally:
+            cursor.close()
 
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
@@ -74,6 +92,20 @@ async def init_db():
             ]:
                 if col_name not in existing_iocs:
                     cursor.execute(f"ALTER TABLE ioc_records ADD COLUMN {col_name} {col_type}")
+
+            # Performance indexes for dashboard, analytics, monitoring, and CTI queries
+            index_statements = [
+                "CREATE INDEX IF NOT EXISTS ix_sessions_last_active_at ON sessions (last_active_at DESC)",
+                "CREATE INDEX IF NOT EXISTS ix_sessions_command_count ON sessions (command_count)",
+                "CREATE INDEX IF NOT EXISTS ix_commands_session_ts ON commands (session_id, timestamp)",
+                "CREATE INDEX IF NOT EXISTS ix_commands_timestamp ON commands (timestamp DESC)",
+                "CREATE INDEX IF NOT EXISTS ix_commands_attack_category ON commands (attack_category)",
+                "CREATE INDEX IF NOT EXISTS ix_commands_classification_method ON commands (classification_method)",
+                "CREATE INDEX IF NOT EXISTS ix_progressions_updated_at ON attack_progressions (updated_at DESC)",
+                "CREATE INDEX IF NOT EXISTS ix_deception_created_at ON deception_events (created_at DESC)",
+            ]
+            for stmt in index_statements:
+                cursor.execute(stmt)
 
             sync_conn.connection.commit()
 

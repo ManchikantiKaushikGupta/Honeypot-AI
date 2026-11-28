@@ -57,6 +57,7 @@ import { IocTable } from "@/components/cti/ioc-table";
 import {
   ApiError,
   curateSessionCTI,
+  getCachedValue,
   getClassificationCategories,
   getSessionCTI,
   listCTIIndicators,
@@ -105,15 +106,32 @@ export function IntelligenceView() {
   const querySession = searchParams.get("session");
   const { refreshToken, timeRange, refreshHealth } = useSoc();
 
-  const [sessions, setSessions] = useState<SessionInfo[]>([]);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>(
-    querySession || ""
+  const cachedSessions = getCachedValue<SessionInfo[]>("sessions:list");
+  const cachedCategories = getCachedValue<CategoryInfo[]>("static:categories");
+  const cachedTechniques = getCachedValue<MitreTechniqueCatalogItem[]>(
+    "static:cti:techniques"
   );
-  const [report, setReport] = useState<CTIReportResponse | null>(null);
-  const [categories, setCategories] = useState<CategoryInfo[]>([]);
+
+  const [sessions, setSessions] = useState<SessionInfo[]>(
+    () => cachedSessions ?? []
+  );
+  const [selectedSessionId, setSelectedSessionId] = useState<string>(() => {
+    if (querySession) return querySession;
+    const withCmds = cachedSessions?.find((s) => s.command_count > 0);
+    return withCmds?.session_id || cachedSessions?.[0]?.session_id || "";
+  });
+  const [report, setReport] = useState<CTIReportResponse | null>(() =>
+    selectedSessionId
+      ? getCachedValue<CTIReportResponse>(`cti:session:${selectedSessionId}`) ??
+      null
+      : null
+  );
+  const [categories, setCategories] = useState<CategoryInfo[]>(
+    () => cachedCategories ?? []
+  );
   const [techniqueCatalog, setTechniqueCatalog] = useState<
     MitreTechniqueCatalogItem[]
-  >([]);
+  >(() => cachedTechniques ?? []);
 
   // Global IOC explorer filters
   const [iocType, setIocType] = useState("all");
@@ -126,7 +144,7 @@ export function IntelligenceView() {
   );
   const [loadingIndicators, setLoadingIndicators] = useState(false);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedSessions);
   const [loadingReport, setLoadingReport] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -180,7 +198,6 @@ export function IntelligenceView() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
     loadBase(controller.signal);
     return () => controller.abort();
   }, [loadBase, refreshToken]);
@@ -192,10 +209,20 @@ export function IntelligenceView() {
       return;
     }
     const controller = new AbortController();
-    setLoadingReport(true);
+    const cached = getCachedValue<CTIReportResponse>(
+      `cti:session:${selectedSessionId}`
+    );
+    if (cached && refreshToken === 0) {
+      setReport(cached);
+      setLoadingReport(false);
+    } else {
+      setLoadingReport(true);
+    }
     setCurateNotice(null);
     getSessionCTI(selectedSessionId, controller.signal)
-      .then((res) => setReport(res))
+      .then((res) => {
+        if (!controller.signal.aborted) setReport(res);
+      })
       .catch((err) => {
         if (controller.signal.aborted) return;
         setError(
@@ -460,7 +487,11 @@ export function IntelligenceView() {
                   </div>
                   <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-muted">
                     <div
-                      className={cn("h-full rounded-full transition-all", threatBarColor)}
+                      key={report.session_id}
+                      className={cn(
+                        "t-bar-meter-fill h-full rounded-full",
+                        threatBarColor
+                      )}
                       style={{
                         width: `${Math.min(100, Math.max(0, report.threat_score * 10))}%`,
                       }}

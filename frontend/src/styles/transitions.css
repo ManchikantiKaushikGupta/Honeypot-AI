@@ -717,6 +717,50 @@
   }
 }
 
+/* ── 11b. Dashboard Chart & Meter Subtle Synchronized Entrances ──── */
+.t-chart-surface .recharts-surface {
+  animation: t-chart-fade-in 520ms var(--ease-smooth-out) both;
+}
+
+.t-chart-surface .recharts-label-list {
+  animation: t-chart-fade-in 420ms var(--ease-smooth-out) both;
+}
+
+.t-bar-meter-fill {
+  transform-origin: left center;
+  animation: t-bar-meter-grow 1500ms cubic-bezier(0.42, 0, 0.58, 1) 60ms both;
+  transition: width 1500ms cubic-bezier(0.42, 0, 0.58, 1);
+}
+
+@keyframes t-chart-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes t-bar-meter-grow {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-chart-surface .recharts-surface,
+  .t-chart-surface .recharts-label-list,
+  .t-bar-meter-fill {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 /* ── 12. Landing Page (Hero 7) Motion & 3D Stage ────────────────── */
 .landing-nav-dropdown {
   transform-origin: top left;

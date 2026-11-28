@@ -1,3 +1,4 @@
+export * from "./cache";
 export * from "./client";
 export * from "./sessions";
 export * from "./analytics";

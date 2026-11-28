@@ -6,6 +6,7 @@ and kill-chain sequences into structured Cyber Threat Intelligence reports.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import hashlib
 from dataclasses import dataclass, field
@@ -125,9 +126,11 @@ class SessionCTIAnalyzer:
     """
 
     async def analyze_session(self, session_id: str) -> SessionCTIReport:
-        commands = await SQLiteRepository.get_session_commands(session_id, limit=200)
+        commands, session = await asyncio.gather(
+            SQLiteRepository.get_session_commands(session_id, limit=200),
+            SQLiteRepository.get_session_metadata(session_id),
+        )
         report = self.analyze_commands(session_id, commands)
-        session = await SQLiteRepository.get_session(session_id)
         session = session or {"session_id": session_id}
         report.session_info = {key: session[key] for key in ("session_id", "created_at", "last_active_at", "user", "hostname", "cwd", "command_count") if key in session}
         report.session_info["total_commands"] = report.total_commands

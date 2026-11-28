@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import { AlertTriangle, ArrowRight, Repeat } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { EvidenceOriginBadge, SeverityBadge } from "@/components/dashboard/severity-badge";
@@ -19,14 +20,21 @@ const KILL_CHAIN_STAGES = [
   { key: "prompt_injection", label: "Prompt Injection", tactic: "AML.T0051" },
 ];
 
-export function AttackStagePipeline({
+export const AttackStagePipeline = memo(function AttackStagePipeline({
   progression,
   compact = false,
 }: {
   progression: AttackProgressionResponse;
   compact?: boolean;
 }) {
-  const stageMap = new Map(progression.stages.map((s) => [s.stage, s]));
+  const stageMap = useMemo(
+    () => new Map(progression.stages.map((s) => [s.stage, s])),
+    [progression.stages]
+  );
+  const skippedSet = useMemo(
+    () => new Set(progression.skipped_stages),
+    [progression.skipped_stages]
+  );
 
   return (
     <div className="space-y-4">
@@ -52,7 +60,7 @@ export function AttackStagePipeline({
           const rec = stageMap.get(stage.key);
           const isObserved = Boolean(rec && !rec.is_inferred);
           const isInferred = Boolean(rec && rec.is_inferred);
-          const isSkipped = progression.skipped_stages.includes(stage.key);
+          const isSkipped = skippedSet.has(stage.key);
 
           return (
             <div
@@ -62,8 +70,8 @@ export function AttackStagePipeline({
                 isObserved
                   ? "bg-emerald-500/10 ring-1 ring-emerald-500/30"
                   : isInferred
-                  ? "border border-dashed border-amber-500/40 bg-amber-500/10"
-                  : "glass-tile opacity-60"
+                    ? "border border-dashed border-amber-500/40 bg-amber-500/10"
+                    : "glass-tile opacity-60"
               )}
             >
               <div className="space-y-1">
@@ -109,25 +117,25 @@ export function AttackStagePipeline({
       {/* Skipped / Revisited callouts */}
       {(progression.skipped_stages.length > 0 ||
         progression.revisited_stages.length > 0) && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {progression.skipped_stages.length > 0 && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
-              <span className="font-semibold text-amber-300">
-                Bypassed / Skipped Stages:{" "}
-              </span>
-              {progression.skipped_stages.map(formatCategoryLabel).join(", ")}
-            </div>
-          )}
-          {progression.revisited_stages.length > 0 && (
-            <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-xs text-sky-200">
-              <span className="font-semibold text-sky-300">
-                Revisited Stages:{" "}
-              </span>
-              {progression.revisited_stages.map(formatCategoryLabel).join(", ")}
-            </div>
-          )}
-        </div>
-      )}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {progression.skipped_stages.length > 0 && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+                <span className="font-semibold text-amber-300">
+                  Bypassed / Skipped Stages:{" "}
+                </span>
+                {progression.skipped_stages.map(formatCategoryLabel).join(", ")}
+              </div>
+            )}
+            {progression.revisited_stages.length > 0 && (
+              <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-xs text-sky-200">
+                <span className="font-semibold text-sky-300">
+                  Revisited Stages:{" "}
+                </span>
+                {progression.revisited_stages.map(formatCategoryLabel).join(", ")}
+              </div>
+            )}
+          </div>
+        )}
 
       {/* Suspicious command combinations */}
       {!compact && progression.suspicious_combinations.length > 0 && (
@@ -210,4 +218,4 @@ export function AttackStagePipeline({
       )}
     </div>
   );
-}
+});

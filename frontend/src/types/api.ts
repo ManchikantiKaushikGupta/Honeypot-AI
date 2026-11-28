@@ -345,3 +345,72 @@ export interface AuthStatusResponse {
   adminKeyConfigured: boolean;
   proxyMode: boolean;
 }
+
+export interface ActivityEventPoint {
+  timestamp: string;
+  attack_category: string | null;
+  is_injection: boolean;
+}
+
+export interface DashboardRecentSession {
+  session_id: string;
+  created_at: string;
+  user: string;
+  hostname: string;
+  cwd: string;
+  command_count: number;
+  latest_command: string | null;
+  latest_category: string | null;
+  latest_category_label: string | null;
+  latest_is_injection: boolean;
+  latest_timestamp: string;
+  has_critical: boolean;
+}
+
+export interface DashboardOverviewResponse {
+  total_sessions: number;
+  total_commands: number;
+  critical_threats: number;
+  distribution: CategoryDistributionItem[];
+  categories: CategoryInfo[];
+  activity_events: ActivityEventPoint[];
+  recent_sessions: DashboardRecentSession[];
+}
+
+export interface MonitoringCommandRecord {
+  id: number;
+  session_id: string;
+  command: string;
+  response: string;
+  cwd: string;
+  exit_code: number;
+  handled_by: string;
+  is_injection: boolean;
+  timestamp: string;
+  attack_category: string | null;
+  attack_label: string | null;
+  classification_confidence: number | null;
+  classification_method: string;
+}
+
+export interface MonitoringSnapshotResponse {
+  sessions: SessionInfo[];
+  recent_commands: MonitoringCommandRecord[];
+}
+
+export interface ObservedMitreTechnique extends MitreTechniqueEvidence {
+  sessionCount: number;
+}
+
+export interface AnalyticsSummaryResponse {
+  categories: CategoryInfo[];
+  distribution: CategoryDistributionItem[];
+  methods: MethodDistributionItem[];
+  techniques_catalog: MitreTechniqueCatalogItem[];
+  progressions: ProgressionSummary[];
+  deception_events: DeceptionEvent[];
+  sessions: SessionInfo[];
+  observed_techniques: ObservedMitreTechnique[];
+  initial_progression_session: string;
+  initial_progression: AttackProgressionResponse | null;
+}

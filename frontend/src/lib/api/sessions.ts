@@ -1,3 +1,4 @@
+import { fetchWithDedup } from "./cache";
 import { apiRequest, buildQueryString } from "./client";
 import type {
   AttackProgressionResponse,
@@ -6,8 +7,15 @@ import type {
   SessionInfo,
 } from "@/types/api";
 
-export function listSessions(signal?: AbortSignal): Promise<SessionInfo[]> {
-  return apiRequest<SessionInfo[]>("/sessions", { signal });
+export function listSessions(
+  signal?: AbortSignal,
+  forceRefresh = false
+): Promise<SessionInfo[]> {
+  return fetchWithDedup(
+    "sessions:list",
+    () => apiRequest<SessionInfo[]>("/sessions"),
+    { ttlMs: 1500, forceRefresh, signal }
+  );
 }
 
 export function getSessionCommands(

@@ -96,21 +96,37 @@ export function SessionDetailView({
       setLoading(true);
       setError(null);
       try {
-        const [cmdsRes, progRes, ctiRes] = await Promise.allSettled([
+        // getSessionCTI already includes full progression analysis, eliminating a duplicate request.
+        const [cmdsRes, ctiRes] = await Promise.allSettled([
           getSessionCommands(session.session_id, signal),
-          getSessionProgression(session.session_id, signal),
           getSessionCTI(session.session_id, signal),
         ]);
 
         if (signal?.aborted) return;
 
+        let loadedCommands: SessionCommandRecord[] = [];
         if (cmdsRes.status === "fulfilled") {
-          setCommands(cmdsRes.value);
+          loadedCommands = cmdsRes.value;
+          setCommands(loadedCommands);
         } else {
           throw cmdsRes.reason;
         }
-        setProgression(progRes.status === "fulfilled" ? progRes.value : null);
-        setCtiReport(ctiRes.status === "fulfilled" ? ctiRes.value : null);
+
+        const cti = ctiRes.status === "fulfilled" ? ctiRes.value : null;
+        setCtiReport(cti);
+
+        if (cti?.progression) {
+          setProgression(cti.progression);
+        } else if (loadedCommands.length > 0) {
+          try {
+            const prog = await getSessionProgression(session.session_id, signal);
+            if (!signal?.aborted) setProgression(prog);
+          } catch {
+            if (!signal?.aborted) setProgression(null);
+          }
+        } else {
+          setProgression(null);
+        }
       } catch (err) {
         if (signal?.aborted) return;
         setError(
@@ -362,32 +378,32 @@ export function SessionDetailView({
             </div>
           )}
 
-                {/* Sliding Sub-navigation Tabs (transitions-dev 16-tabs-sliding) */ }
-                < div className = "pt-1" >
-                <SlidingTabs<DetailTab>
-                  value={activeTab}
-                  onChange={setActiveTab}
-                  tabs={[
-                    {
-                      id: "history",
-                      label: `Command Replay (${commands.length})`,
-                      icon: <Terminal className="size-3.5" />,
-                    },
-                    {
-                      id: "progression",
-                      label: "Attack Progression",
-                      icon: <Activity className="size-3.5" />,
-                    },
-                    {
-                      id: "mitre",
-                      label: `MITRE & Security (${ctiReport?.techniques.length ?? 0})`,
-                      icon: <ShieldAlert className="size-3.5" />,
-                    },
-                    {
-                      id: "terminal",
-                      label: "Interactive Shell",
-                      icon: <Terminal className="size-3.5" />,
-                    },
+          {/* Sliding Sub-navigation Tabs (transitions-dev 16-tabs-sliding) */}
+          < div className="pt-1" >
+            <SlidingTabs<DetailTab>
+              value={activeTab}
+              onChange={setActiveTab}
+              tabs={[
+                {
+                  id: "history",
+                  label: `Command Replay (${commands.length})`,
+                  icon: <Terminal className="size-3.5" />,
+                },
+                {
+                  id: "progression",
+                  label: "Attack Progression",
+                  icon: <Activity className="size-3.5" />,
+                },
+                {
+                  id: "mitre",
+                  label: `MITRE & Security (${ctiReport?.techniques.length ?? 0})`,
+                  icon: <ShieldAlert className="size-3.5" />,
+                },
+                {
+                  id: "terminal",
+                  label: "Interactive Shell",
+                  icon: <Terminal className="size-3.5" />,
+                },
               ]}
             />
           </div>
@@ -491,221 +507,221 @@ export function SessionDetailView({
                             </pre>
                           )}
 
-                              {/* Smooth grid-rows accordion for forensic evidence */}
-                              <TransitionAccordion
-                                open={expanded}
-                                onToggle={() => toggleExpand(cmd.id)}
-                                trigger={<span>Evidence</span>}
-                                className="mt-2.5"
-                              >
-                                <div className="mt-2 grid grid-cols-1 gap-2 rounded border border-border/70 bg-neutral-900/70 p-2.5 text-[11px] text-neutral-300 sm:grid-cols-3">
-                                  <div>
-                                    <span className="text-neutral-500">
-                                      Exit Code:{" "}
-                                    </span>
-                                    <span className="font-semibold">
-                                      {cmd.exit_code}
-                                    </span>
-                                  </div>
-                                  <div>
-                                    <span className="text-neutral-500">
-                                      MITRE Tactic:{" "}
-                                    </span>
-                                    <span>{cmd.mitre_tactic_id || "N/A"}</span>
-                                  </div>
-                                  <div>
-                                    <span className="text-neutral-500">
-                                      Techniques:{" "}
-                                    </span>
-                                    <span>
-                                      {techList.length > 0
-                                        ? techList.join(", ")
-                                        : "None mapped"}
-                                    </span>
-                                  </div>
-                                </div>
-                              </TransitionAccordion>
-                            </div>
-                          );
-                    })}
-                        </div>
-                </div>
-                </div>
-                )
-                ) : activeTab === "progression" ? (
-                !progression || progression.total_commands === 0 ? (
-                <EmptyState
-                  icon={<Activity className="size-5" />}
-                  title="No progression analysis available"
-                  description="Execute commands in this session to reconstruct kill-chain progression, suspicious combinations, and behavioral shifts."
-                />
-                ) : (
-                <div className="space-y-5">
-                  {progression.assessment?.summary && (
-                    <div className="rounded-xl border border-primary/25 bg-primary/8 p-4 text-xs leading-relaxed text-foreground">
-                      <div className="mb-1 flex flex-wrap items-center gap-2 font-semibold text-primary">
-                        <span>Behavioral Assessment</span>
-                        <Badge variant="outline" className="text-[10px]">
-                          {progression.assessment.sophistication_level}
-                        </Badge>
-                        <Badge variant="outline" className="font-mono text-[10px]">
-                          Confidence:{" "}
-                          {formatConfidence(
-                            progression.assessment.overall_confidence
-                          )}
-                        </Badge>
-                      </div>
-                      <p className="text-muted-foreground">
-                        {progression.assessment.summary}
-                      </p>
-                    </div>
-                  )}
-
-                  <AttackStagePipeline progression={progression} />
-
-                  {/* Supporting stage evidence */}
-                  {progression.stages.length > 0 && (
-                    <div className="space-y-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        Stage Evidence & Provenance
-                      </h4>
-                      <div className="space-y-2">
-                        {progression.stages.map((stage) => (
-                          <div
-                            key={`${stage.stage}-${stage.is_inferred}`}
-                            className="rounded-xl border border-border/80 bg-background/50 p-3 text-xs"
+                          {/* Smooth grid-rows accordion for forensic evidence */}
+                          <TransitionAccordion
+                            open={expanded}
+                            onToggle={() => toggleExpand(cmd.id)}
+                            trigger={<span>Evidence</span>}
+                            className="mt-2.5"
                           >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-semibold text-foreground">
-                                  {stage.label}
+                            <div className="mt-2 grid grid-cols-1 gap-2 rounded border border-border/70 bg-neutral-900/70 p-2.5 text-[11px] text-neutral-300 sm:grid-cols-3">
+                              <div>
+                                <span className="text-neutral-500">
+                                  Exit Code:{" "}
                                 </span>
-                                <Badge variant="outline" className="font-mono text-[10px]">
-                                  {stage.mitre_tactic_id}
-                                </Badge>
-                                <EvidenceOriginBadge
-                                  isInferred={stage.is_inferred}
-                                />
+                                <span className="font-semibold">
+                                  {cmd.exit_code}
+                                </span>
                               </div>
-                              <span className="font-mono text-[11px] text-muted-foreground">
-                                Confidence: {formatConfidence(stage.confidence)}
-                              </span>
-                            </div>
-                            {stage.is_inferred && stage.inferred_reason && (
-                              <p className="mt-1.5 text-amber-300/90">
-                                Inference rationale: {stage.inferred_reason}
-                              </p>
-                            )}
-                            {stage.evidence_commands.length > 0 && (
-                              <div className="mt-2 flex flex-wrap gap-1.5">
-                                {stage.evidence_commands.map((cmd, idx) => (
-                                  <code
-                                    key={idx}
-                                    className="rounded bg-muted px-2 py-0.5 font-mono text-[11px]"
-                                  >
-                                    {cmd}
-                                  </code>
-                                ))}
+                              <div>
+                                <span className="text-neutral-500">
+                                  MITRE Tactic:{" "}
+                                </span>
+                                <span>{cmd.mitre_tactic_id || "N/A"}</span>
                               </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-                )
-                ) : activeTab === "mitre" ? (
-                !ctiReport || ctiReport.techniques.length === 0 ? (
-                <EmptyState
-                  icon={<ShieldAlert className="size-5" />}
-                  title="No MITRE ATT&CK techniques mapped"
-                  description="No deterministic pattern matches or category inferences were recognized for this session."
-                />
-                ) : (
-                <div className="space-y-3">
-                  <CardDescription className="text-xs">
-                    Techniques tagged{" "}
-                    <span className="font-semibold text-emerald-400">
-                      Observed
-                    </span>{" "}
-                    matched explicit command rules (`pattern_match`); techniques
-                    tagged{" "}
-                    <span className="font-semibold text-amber-400">Inferred</span>{" "}
-                    came from classifier category fallback (`category_inference`).
-                  </CardDescription>
-                  <div className="space-y-2.5">
-                    {ctiReport.techniques.map((t) => {
-                      const isInferred = t.mapping_source !== "pattern_match";
-                      const evidence =
-                        t.supporting_evidence || t.evidence_commands || [];
-                      return (
-                        <div
-                          key={t.technique_id}
-                          className="rounded-xl border border-border/80 bg-background/50 p-3.5 text-xs space-y-2"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Badge
-                                variant="outline"
-                                className="border-primary/40 bg-primary/10 font-mono text-primary"
-                              >
-                                {t.technique_id}
-                              </Badge>
-                              <span className="font-semibold text-foreground">
-                                {t.technique_name}
-                              </span>
-                              <Badge variant="secondary" className="text-[10px]">
-                                {t.tactic_name} ({t.tactic_id})
-                              </Badge>
-                              <EvidenceOriginBadge isInferred={isInferred} />
+                              <div>
+                                <span className="text-neutral-500">
+                                  Techniques:{" "}
+                                </span>
+                                <span>
+                                  {techList.length > 0
+                                    ? techList.join(", ")
+                                    : "None mapped"}
+                                </span>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-[11px] text-muted-foreground">
-                                {formatConfidence(t.confidence)}
-                              </span>
-                              {t.reference_url && (
-                                <a
-                                  href={t.reference_url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-primary hover:underline"
-                                >
-                                  MITRE
-                                  <ExternalLink className="size-3" />
-                                </a>
-                              )}
-                            </div>
-                          </div>
-                          {evidence.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5">
-                              {evidence.map((ev, i) => (
-                                <code
-                                  key={i}
-                                  className="rounded bg-muted px-2 py-0.5 font-mono text-[11px]"
-                                >
-                                  {ev}
-                                </code>
-                              ))}
-                            </div>
-                          )}
+                          </TransitionAccordion>
                         </div>
                       );
                     })}
                   </div>
                 </div>
-                )
-                ) : (
-                <InteractiveTerminal
-                  initialSessionId={session.session_id}
-                  compact
-                  onCommandExecuted={() => {
-                    loadDetails();
-                    onSessionChanged?.();
-                  }}
-                />
+              </div>
+            )
+          ) : activeTab === "progression" ? (
+            !progression || progression.total_commands === 0 ? (
+              <EmptyState
+                icon={<Activity className="size-5" />}
+                title="No progression analysis available"
+                description="Execute commands in this session to reconstruct kill-chain progression, suspicious combinations, and behavioral shifts."
+              />
+            ) : (
+              <div className="space-y-5">
+                {progression.assessment?.summary && (
+                  <div className="rounded-xl border border-primary/25 bg-primary/8 p-4 text-xs leading-relaxed text-foreground">
+                    <div className="mb-1 flex flex-wrap items-center gap-2 font-semibold text-primary">
+                      <span>Behavioral Assessment</span>
+                      <Badge variant="outline" className="text-[10px]">
+                        {progression.assessment.sophistication_level}
+                      </Badge>
+                      <Badge variant="outline" className="font-mono text-[10px]">
+                        Confidence:{" "}
+                        {formatConfidence(
+                          progression.assessment.overall_confidence
+                        )}
+                      </Badge>
+                    </div>
+                    <p className="text-muted-foreground">
+                      {progression.assessment.summary}
+                    </p>
+                  </div>
+                )}
+
+                <AttackStagePipeline progression={progression} />
+
+                {/* Supporting stage evidence */}
+                {progression.stages.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Stage Evidence & Provenance
+                    </h4>
+                    <div className="space-y-2">
+                      {progression.stages.map((stage) => (
+                        <div
+                          key={`${stage.stage}-${stage.is_inferred}`}
+                          className="rounded-xl border border-border/80 bg-background/50 p-3 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-foreground">
+                                {stage.label}
+                              </span>
+                              <Badge variant="outline" className="font-mono text-[10px]">
+                                {stage.mitre_tactic_id}
+                              </Badge>
+                              <EvidenceOriginBadge
+                                isInferred={stage.is_inferred}
+                              />
+                            </div>
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              Confidence: {formatConfidence(stage.confidence)}
+                            </span>
+                          </div>
+                          {stage.is_inferred && stage.inferred_reason && (
+                            <p className="mt-1.5 text-amber-300/90">
+                              Inference rationale: {stage.inferred_reason}
+                            </p>
+                          )}
+                          {stage.evidence_commands.length > 0 && (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {stage.evidence_commands.map((cmd, idx) => (
+                                <code
+                                  key={idx}
+                                  className="rounded bg-muted px-2 py-0.5 font-mono text-[11px]"
+                                >
+                                  {cmd}
+                                </code>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          ) : activeTab === "mitre" ? (
+            !ctiReport || ctiReport.techniques.length === 0 ? (
+              <EmptyState
+                icon={<ShieldAlert className="size-5" />}
+                title="No MITRE ATT&CK techniques mapped"
+                description="No deterministic pattern matches or category inferences were recognized for this session."
+              />
+            ) : (
+              <div className="space-y-3">
+                <CardDescription className="text-xs">
+                  Techniques tagged{" "}
+                  <span className="font-semibold text-emerald-400">
+                    Observed
+                  </span>{" "}
+                  matched explicit command rules (`pattern_match`); techniques
+                  tagged{" "}
+                  <span className="font-semibold text-amber-400">Inferred</span>{" "}
+                  came from classifier category fallback (`category_inference`).
+                </CardDescription>
+                <div className="space-y-2.5">
+                  {ctiReport.techniques.map((t) => {
+                    const isInferred = t.mapping_source !== "pattern_match";
+                    const evidence =
+                      t.supporting_evidence || t.evidence_commands || [];
+                    return (
+                      <div
+                        key={t.technique_id}
+                        className="rounded-xl border border-border/80 bg-background/50 p-3.5 text-xs space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge
+                              variant="outline"
+                              className="border-primary/40 bg-primary/10 font-mono text-primary"
+                            >
+                              {t.technique_id}
+                            </Badge>
+                            <span className="font-semibold text-foreground">
+                              {t.technique_name}
+                            </span>
+                            <Badge variant="secondary" className="text-[10px]">
+                              {t.tactic_name} ({t.tactic_id})
+                            </Badge>
+                            <EvidenceOriginBadge isInferred={isInferred} />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              {formatConfidence(t.confidence)}
+                            </span>
+                            {t.reference_url && (
+                              <a
+                                href={t.reference_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-primary hover:underline"
+                              >
+                                MITRE
+                                <ExternalLink className="size-3" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                        {evidence.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {evidence.map((ev, i) => (
+                              <code
+                                key={i}
+                                className="rounded bg-muted px-2 py-0.5 font-mono text-[11px]"
+                              >
+                                {ev}
+                              </code>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )
+          ) : (
+            <InteractiveTerminal
+              initialSessionId={session.session_id}
+              compact
+              onCommandExecuted={() => {
+                loadDetails();
+                onSessionChanged?.();
+              }}
+            />
           )}
-              </CardContent>
+        </CardContent>
       </Card>
 
       <ConfirmDialog
