@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight, ChevronRight, Sparkles, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dashboard3DPreview } from "@/components/landing/dashboard-3d-preview";
+import { DrumskinGrid } from "@/components/landing/drumskin-grid";
 
 const HEADLINE_LINE_1 = ["Deceive", "and", "Analyze"];
 const HEADLINE_LINE_2 = ["Every", "Intrusion", "Live"];
@@ -54,56 +55,31 @@ export function HeroSection() {
 
   return (
     <section className="relative w-full overflow-x-clip">
-      {/* Centered Hero 5 Viewport with exact 60x60 SVG grid & framing rails */}
-      <div className="relative flex min-h-[calc(100svh-4rem)] w-full flex-col items-center justify-center overflow-hidden px-6 py-24 md:px-10">
+      {/* Centered Hero Viewport with interactive WebGL Drumskin grid & framing rails */}
+      <DrumskinGrid
+        calm
+        strength={75}
+        speed={40}
+        opening={70}
+        intro
+        breathing
+        scroll
+        className="flex min-h-[calc(100svh-4rem)] w-full flex-col items-center justify-center"
+      >
         {/* Exact Hero 5 framing vertical guide rails (left & right container boundaries) */}
         <div
           aria-hidden="true"
+          data-hero-rails=""
           className="pointer-events-none absolute inset-0 mx-auto hidden h-full w-full max-w-6xl md:block"
         >
           <div className="mask-[linear-gradient(to_bottom,transparent,black,transparent)] absolute inset-y-0 left-0 z-10 h-full w-px bg-foreground/20" />
           <div className="mask-[linear-gradient(to_bottom,transparent,black,transparent)] absolute inset-y-0 right-0 z-10 h-full w-px bg-foreground/20" />
         </div>
 
-        {/* Exact Hero 5 60x60 SVG architectural grid pattern (stroke-foreground/10) */}
-        <svg
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full fill-none stroke-foreground/10 mask-[linear-gradient(to_bottom,transparent,var(--background),transparent)]"
-        >
-          <defs>
-            <pattern
-              id="honeypot-hero5-grid"
-              width="60"
-              height="60"
-              patternUnits="userSpaceOnUse"
-              x="-8"
-              y="-1"
-            >
-              <path d="M.5 60V.5H60" fill="none" strokeDasharray="0" />
-            </pattern>
-          </defs>
-          <rect
-            width="100%"
-            height="100%"
-            strokeWidth="0"
-            fill="url(#honeypot-hero5-grid)"
-          />
-        </svg>
-
-        {/* Exact Hero 5 center radial cushion so typography pops cleanly over the grid */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 h-full w-full"
-          style={{
-            backgroundImage:
-              "radial-gradient(ellipse at center, color-mix(in oklch, var(--background) 82%, transparent) 22%, transparent 72%)",
-          }}
-        />
-
         {/* Centered editorial hero stack — reversible slow blur-to-sharp choreography */}
         <div
           data-visible={heroVisible}
-          className="landing-h5-group relative z-20 mx-auto flex max-w-4xl flex-col items-center justify-center gap-5 text-center"
+          className="landing-h5-group relative z-20 mx-auto flex max-w-4xl flex-col items-center justify-center gap-5 px-6 py-24 text-center md:px-10"
         >
           {/* Announcement pill: exact Hero 5 blur-in-lg (16px -> 0px) + outline ring */}
           <Link
@@ -193,7 +169,7 @@ export function HeroSection() {
             </Button>
           </div>
         </div>
-      </div>
+      </DrumskinGrid>
 
       {/* Reversible 2-Stage Scroll-Driven Dynamic 3D Dashboard (Hero 7 1500ms blur+3D entrance) */}
       <Dashboard3DPreview />

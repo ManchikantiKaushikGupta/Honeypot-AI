@@ -165,3 +165,169 @@
 ::-webkit-scrollbar-thumb:hover {
   background: oklch(0.6 0 0 / 42%);
 }
+
+/* Interactive Drumskin hero background grid & reduced-motion static fallback */
+.ds-root {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  --ds-grid: rgb(92, 92, 92);
+}
+
+.dark .ds-root {
+  --ds-grid: rgb(163, 163, 163);
+}
+
+.ds-still {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+  --ds-dot: color-mix(in srgb, var(--ds-grid) 10%, transparent);
+  --ds-line: color-mix(in srgb, var(--ds-grid) 2.6%, transparent);
+}
+
+@media (min-resolution: 2dppx) {
+  .ds-still {
+    --ds-line: color-mix(in srgb, var(--ds-grid) 1.3%, transparent);
+  }
+}
+
+.ds-edge,
+.ds-calm,
+.ds-dots,
+.ds-lines {
+  position: absolute;
+  inset: 0;
+}
+
+.ds-edge {
+  --ds-s: 20px;
+  -webkit-mask-image:
+    linear-gradient(to right, rgba(0, 0, 0, 0.55), #000 80px),
+    linear-gradient(to left, rgba(0, 0, 0, 0.55), #000 80px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.55), #000 80px),
+    linear-gradient(to top, rgba(0, 0, 0, 0.55), #000 80px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, rgba(0, 0, 0, 0.55), #000 80px),
+    linear-gradient(to left, rgba(0, 0, 0, 0.55), #000 80px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.55), #000 80px),
+    linear-gradient(to top, rgba(0, 0, 0, 0.55), #000 80px);
+  mask-composite: intersect;
+}
+
+@container (min-width: 2561px) {
+  .ds-edge {
+    --ds-s: 26px;
+  }
+}
+
+@container (min-width: 3841px) {
+  .ds-edge {
+    --ds-s: 32px;
+  }
+}
+
+.ds-calm.is-on {
+  -webkit-mask-image: radial-gradient(
+    34% 26% at 50% 50%,
+    rgba(0, 0, 0, 0.45) 0%,
+    rgba(0, 0, 0, 0.5023) 25%,
+    rgba(0, 0, 0, 0.6313) 50%,
+    rgba(0, 0, 0, 0.7764) 75%,
+    rgba(0, 0, 0, 0.889) 100%,
+    rgba(0, 0, 0, 0.9549) 125%,
+    rgba(0, 0, 0, 0.985) 150%,
+    rgba(0, 0, 0, 0.9977) 185%,
+    #000 240%
+  );
+  mask-image: radial-gradient(
+    34% 26% at 50% 50%,
+    rgba(0, 0, 0, 0.45) 0%,
+    rgba(0, 0, 0, 0.5023) 25%,
+    rgba(0, 0, 0, 0.6313) 50%,
+    rgba(0, 0, 0, 0.7764) 75%,
+    rgba(0, 0, 0, 0.889) 100%,
+    rgba(0, 0, 0, 0.9549) 125%,
+    rgba(0, 0, 0, 0.985) 150%,
+    rgba(0, 0, 0, 0.9977) 185%,
+    #000 240%
+  );
+}
+
+@container (width < 700px) {
+  .ds-calm.is-on {
+    -webkit-mask-image: radial-gradient(
+      50% 26% at 50% 50%,
+      rgba(0, 0, 0, 0.45) 0%,
+      rgba(0, 0, 0, 0.5023) 25%,
+      rgba(0, 0, 0, 0.6313) 50%,
+      rgba(0, 0, 0, 0.7764) 75%,
+      rgba(0, 0, 0, 0.889) 100%,
+      rgba(0, 0, 0, 0.9549) 125%,
+      rgba(0, 0, 0, 0.985) 150%,
+      rgba(0, 0, 0, 0.9977) 185%,
+      #000 240%
+    );
+    mask-image: radial-gradient(
+      50% 26% at 50% 50%,
+      rgba(0, 0, 0, 0.45) 0%,
+      rgba(0, 0, 0, 0.5023) 25%,
+      rgba(0, 0, 0, 0.6313) 50%,
+      rgba(0, 0, 0, 0.7764) 75%,
+      rgba(0, 0, 0, 0.889) 100%,
+      rgba(0, 0, 0, 0.9549) 125%,
+      rgba(0, 0, 0, 0.985) 150%,
+      rgba(0, 0, 0, 0.9977) 185%,
+      #000 240%
+    );
+  }
+}
+
+.ds-dots {
+  background-image: radial-gradient(
+    circle,
+    var(--ds-dot) 0.91px,
+    transparent 1.47px
+  );
+  background-size: var(--ds-s) var(--ds-s);
+  background-position: center;
+}
+
+.ds-lines {
+  background-image:
+    linear-gradient(
+      to right,
+      transparent calc(50% - 0.5px),
+      var(--ds-line) calc(50% - 0.5px),
+      var(--ds-line) calc(50% + 0.5px),
+      transparent calc(50% + 0.5px)
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(50% - 0.5px),
+      var(--ds-line) calc(50% - 0.5px),
+      var(--ds-line) calc(50% + 0.5px),
+      transparent calc(50% + 0.5px)
+    );
+  background-size: var(--ds-s) var(--ds-s);
+  background-position: center;
+}
+
+.ds-gl {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ds-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+}
